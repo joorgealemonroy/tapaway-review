@@ -4206,6 +4206,113 @@ export type Database = {
         }
         Relationships: []
       }
+      profile_customer_messages: {
+        Row: {
+          body: string
+          created_at: string
+          direction: string
+          id: string
+          profile_id: string
+          provider_sid: string | null
+          request_id: string | null
+          status: string
+          thread_id: string
+        }
+        Insert: {
+          body: string
+          created_at?: string
+          direction: string
+          id?: string
+          profile_id: string
+          provider_sid?: string | null
+          request_id?: string | null
+          status: string
+          thread_id: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          direction?: string
+          id?: string
+          profile_id?: string
+          provider_sid?: string | null
+          request_id?: string | null
+          status?: string
+          thread_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "profile_customer_messages_thread_id_profile_id_fkey"
+            columns: ["thread_id", "profile_id"]
+            isOneToOne: false
+            referencedRelation: "profile_customer_threads"
+            referencedColumns: ["id", "profile_id"]
+          },
+        ]
+      }
+      profile_customer_threads: {
+        Row: {
+          created_at: string
+          id: string
+          last_inbound_at: string | null
+          last_read_at: string | null
+          opted_out_at: string | null
+          phone: string
+          profile_id: string
+          review_contact_consent_at: string | null
+          review_contact_consent_text: string | null
+          review_contact_consent_version: number | null
+          review_contact_revoked_at: string | null
+          support_consent_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          last_inbound_at?: string | null
+          last_read_at?: string | null
+          opted_out_at?: string | null
+          phone: string
+          profile_id: string
+          review_contact_consent_at?: string | null
+          review_contact_consent_text?: string | null
+          review_contact_consent_version?: number | null
+          review_contact_revoked_at?: string | null
+          support_consent_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          last_inbound_at?: string | null
+          last_read_at?: string | null
+          opted_out_at?: string | null
+          phone?: string
+          profile_id?: string
+          review_contact_consent_at?: string | null
+          review_contact_consent_text?: string | null
+          review_contact_consent_version?: number | null
+          review_contact_revoked_at?: string | null
+          support_consent_at?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "profile_customer_threads_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "personal_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "profile_customer_threads_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "personal_profiles_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profile_location_subscriptions: {
         Row: {
           consent_text: string
@@ -4385,6 +4492,57 @@ export type Database = {
             columns: ["profile_id"]
             isOneToOne: false
             referencedRelation: "personal_profiles_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      profile_review_contact_events: {
+        Row: {
+          consent: boolean
+          consent_text: string
+          consent_version: number
+          created_at: string
+          id: string
+          review_id: string
+          submission_id: string
+          thread_id: string
+          user_agent: string | null
+        }
+        Insert: {
+          consent: boolean
+          consent_text: string
+          consent_version: number
+          created_at?: string
+          id?: string
+          review_id: string
+          submission_id: string
+          thread_id: string
+          user_agent?: string | null
+        }
+        Update: {
+          consent?: boolean
+          consent_text?: string
+          consent_version?: number
+          created_at?: string
+          id?: string
+          review_id?: string
+          submission_id?: string
+          thread_id?: string
+          user_agent?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "profile_review_contact_events_review_id_fkey"
+            columns: ["review_id"]
+            isOneToOne: false
+            referencedRelation: "profile_reviews"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "profile_review_contact_events_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "profile_customer_threads"
             referencedColumns: ["id"]
           },
         ]
@@ -4770,6 +4928,7 @@ export type Database = {
           consent_version: number
           created_at: string
           frequency_text: string
+          inbox_enabled: boolean
           opt_out_webhook_verified_at: string | null
           privacy_url: string
           profile_id: string
@@ -4778,6 +4937,7 @@ export type Database = {
           sender_status: string
           sender_verified_at: string | null
           terms_url: string
+          two_way_verified_at: string | null
           updated_at: string
         }
         Insert: {
@@ -4785,6 +4945,7 @@ export type Database = {
           consent_version?: number
           created_at?: string
           frequency_text?: string
+          inbox_enabled?: boolean
           opt_out_webhook_verified_at?: string | null
           privacy_url?: string
           profile_id: string
@@ -4793,6 +4954,7 @@ export type Database = {
           sender_status?: string
           sender_verified_at?: string | null
           terms_url?: string
+          two_way_verified_at?: string | null
           updated_at?: string
         }
         Update: {
@@ -4800,6 +4962,7 @@ export type Database = {
           consent_version?: number
           created_at?: string
           frequency_text?: string
+          inbox_enabled?: boolean
           opt_out_webhook_verified_at?: string | null
           privacy_url?: string
           profile_id?: string
@@ -4808,6 +4971,7 @@ export type Database = {
           sender_status?: string
           sender_verified_at?: string | null
           terms_url?: string
+          two_way_verified_at?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -6900,6 +7064,10 @@ export type Database = {
       }
       get_hub_payment_offer: { Args: { _slug: string }; Returns: Json }
       get_hub_slug_redirect: { Args: { _slug: string }; Returns: string }
+      get_profile_customer_inbox: {
+        Args: { p_offset?: number; p_profile_id: string; p_thread_id?: string }
+        Returns: Json
+      }
       get_profile_location_sms_recipients: {
         Args: {
           p_campaign_type: string
@@ -6912,6 +7080,10 @@ export type Database = {
         }[]
       }
       get_profile_review_config: {
+        Args: { p_profile_id: string }
+        Returns: Json
+      }
+      get_profile_review_config_without_inbox: {
         Args: { p_profile_id: string }
         Returns: Json
       }
@@ -7171,6 +7343,10 @@ export type Database = {
         Args: { _payment_intent_id: string; _subscription_id: string }
         Returns: undefined
       }
+      mark_profile_customer_thread_read: {
+        Args: { p_profile_id: string; p_thread_id: string }
+        Returns: undefined
+      }
       mark_profile_review_code_sent: {
         Args: { p_challenge_id: string; p_profile_id: string }
         Returns: boolean
@@ -7191,6 +7367,14 @@ export type Database = {
         Args: { _profile_id: string }
         Returns: boolean
       }
+      profile_customer_send_allowed: {
+        Args: { p_message_id: string; p_sender_number: string }
+        Returns: boolean
+      }
+      profile_customer_sender_ready: {
+        Args: { p_profile_id: string }
+        Returns: boolean
+      }
       profile_has_active_card: { Args: { _user_id: string }; Returns: boolean }
       profile_location_sms_recipient_allowed: {
         Args: {
@@ -7201,6 +7385,10 @@ export type Database = {
           p_sender_number: string
         }
         Returns: boolean
+      }
+      profile_review_contact_text: {
+        Args: { p_profile_id: string }
+        Returns: string
       }
       profile_review_otp_allowed: {
         Args: { p_phone: string }
@@ -7213,6 +7401,16 @@ export type Database = {
       profile_sms_consent_text: {
         Args: { p_profile_id: string; p_topic: string }
         Returns: string
+      }
+      receive_profile_customer_message: {
+        Args: {
+          p_body: string
+          p_event: string
+          p_phone: string
+          p_sender_number: string
+          p_sid: string
+        }
+        Returns: boolean
       }
       recompute_closer_pool: {
         Args: { _period_label: string; _rep_id: string }
@@ -7342,6 +7540,15 @@ export type Database = {
         }
         Returns: Json
       }
+      reserve_profile_customer_reply: {
+        Args: {
+          p_body: string
+          p_profile_id: string
+          p_request_id: string
+          p_thread_id: string
+        }
+        Returns: Json
+      }
       reserve_promo_token: {
         Args: { p_hold_minutes?: number; p_token_id: string; p_user_id: string }
         Returns: boolean
@@ -7427,6 +7634,22 @@ export type Database = {
         }
         Returns: Json
       }
+      save_verified_profile_review_with_contact: {
+        Args: {
+          p_comment: string
+          p_consent_version: number
+          p_contact_consent: boolean
+          p_contact_version: number
+          p_marketing_consent: boolean
+          p_profile_id: string
+          p_rating: number
+          p_request_hash: string
+          p_submission_id: string
+          p_token_hash: string
+          p_user_agent: string
+        }
+        Returns: Json
+      }
       storefront_take_quota: {
         Args: { _key: string; _limit: number }
         Returns: number
@@ -7451,6 +7674,15 @@ export type Database = {
           inserted: number
           updated: number
         }[]
+      }
+      update_profile_customer_delivery: {
+        Args: {
+          p_phone: string
+          p_sender_number: string
+          p_sid: string
+          p_status: string
+        }
+        Returns: boolean
       }
       update_profile_sms_program: {
         Args: {
