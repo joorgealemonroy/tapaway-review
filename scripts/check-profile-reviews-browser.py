@@ -55,13 +55,13 @@ def fixture():
 
 
 async def mount(browser, data, width=390, reviews=None, own_review=None, fail_once=False,
-                suffix='', sms_available=True, verification_available=True):
+                suffix='', sms_available=True, verification_available=True, hub_chat=False):
     context = await browser.new_context(viewport={'width': width, 'height': 844})
     state = {'reviews': copy.deepcopy(reviews or []), 'own_review': copy.deepcopy(own_review),
         'writes': [], 'code_requests': [], 'verify_requests': [], 'marketing_subscriptions': [],
         'fail_once': fail_once, 'expire_save_once': False, 'errors': [], 'unexpected_writes': [],
         'valid_tokens': set(), 'session_calls': 0, 'sms_available': sms_available,
-        'verification_available': verification_available}
+        'verification_available': verification_available, 'chat_messages': [], 'notifications': False, 'chat_closed': False, 'chat_writes': []}
     expires_at = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
     config = {'enabled': True, 'phoneVerification': True, 'verificationAvailable': verification_available,
         'otpConsentVersion': 1, 'otpConsentText': 'By choosing Send code, I agree to receive a text with a verification code. Message and data rates may apply.',
@@ -73,6 +73,9 @@ async def mount(browser, data, width=390, reviews=None, own_review=None, fail_on
             'consentText': 'Optional review follow-up only. No promotional signup.',
             'smsAvailable': False, 'senderNumber': None, 'termsUrl': 'https://tapaway.co/terms',
             'privacyUrl': 'https://tapaway.co/privacy'}}
+
+    if hub_chat:
+        config['contact'].update({'channel': 'hub', 'consentVersion': 2})
 
     async def handle(route):
         request = route.request
@@ -127,6 +130,20 @@ async def mount(browser, data, width=390, reviews=None, own_review=None, fail_on
                     return await reply({'code': 'SESSION_EXPIRED', 'error': 'Verify your phone again to continue.'}, 401)
                 return await reply({'success': True, 'expiresAt': expires_at,
                     'maskedPhone': '••• ••• 0123', 'review': state['own_review']})
+            if action in ['conversation', 'send_message', 'message_preferences', 'close_conversation']:
+                assert hub_chat
+                if body.get('token') not in state['valid_tokens']:
+                    return await reply({'code': 'SESSION_EXPIRED', 'error': 'Verify your phone again to continue.'}, 401)
+                if action == 'send_message':
+                    assert body.get('notificationVersion') == 2
+                    state['chat_writes'].append(body)
+                    state['chat_messages'].append({'id': body['requestId'], 'direction': 'inbound', 'body': body['message'], 'created_at': '2026-11-28T12:00:00Z', 'status': 'sent'})
+                if action in ['send_message', 'message_preferences']:
+                    state['notifications'] = body['notificationConsent']
+                if action == 'close_conversation':
+                    state['chat_closed'] = True
+                    state['notifications'] = False
+                return await reply({'success': True, 'brandName': 'A.V. Meal Preps', 'closed': state['chat_closed'], 'notifications': state['notifications'], 'smsSuppressed': False, 'consentVersion': 2, 'consentText': 'Optional TapAway reply alerts. Reply STOP to opt out.', 'messages': state['chat_messages']})
             if action == 'save':
                 state['writes'].append(body)
                 if state['expire_save_once']:
@@ -444,6 +461,34 @@ async def run():
         await page.screenshot(path=str(OUTPUT / 'avmeals-desktop-pickup.png'), full_page=True)
         print('PASS confirmed pickup addresses open maps directly; unavailable verification fails closed')
         await context.close()
+        context, page, state = await mount(browser, data, width=390, suffix='?messages=1', hub_chat=True)
+        await page.get_by_role('textbox', name='Mobile number', exact=True).fill('(661) 555-0123')
+        assert await page.get_by_role('checkbox', name='Opt in for messages').count() == 0
+        await page.get_by_role('button', name='Send code', exact=True).click()
+        await page.get_by_role('textbox', name='Verification code', exact=True).fill('123456')
+        await page.get_by_role('button', name='Verify phone', exact=True).click()
+        chat = page.get_by_role('region', name='Private conversation', exact=True)
+        await chat.get_by_role('textbox', name='Your message', exact=True).fill('Can I pick up at the Bakersfield location?')
+        alerts = chat.get_by_role('checkbox', name='Text me when they reply', exact=True)
+        assert not await alerts.is_checked()
+        await alerts.click()
+        await page.wait_for_function('document.querySelector('[role="checkbox"][aria-checked="true"]') !== null')
+        await chat.get_by_role('button', name='Send message', exact=True).click()
+        await chat.get_by_text('Can I pick up at the Bakersfield location?', exact=True).wait_for()
+        state['chat_messages'].append({'id': '88888888-8888-4888-8888-888888888888', 'direction': 'outbound', 'body': 'Yes, pickup is available at 1601 Panama Ln, Unit D109.', 'created_at': '2026-11-28T12:01:00Z', 'status': 'sent'})
+        await page.reload()
+        chat = page.get_by_role('region', name='Private conversation', exact=True)
+        await chat.get_by_text('Yes, pickup is available at 1601 Panama Ln, Unit D109.', exact=True).wait_for()
+        assert len(state['code_requests']) == 1, 'A valid saved session reopens messages without another SMS'
+        assert not state['writes'] and not state['marketing_subscriptions'], 'Questions are independent of reviews and offers'
+        assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        await page.screenshot(path=str(OUTPUT / 'avmeals-private-conversation-mobile.png'), full_page=True)
+        await chat.get_by_role('button', name='Close conversation and turn off alerts', exact=True).click()
+        await chat.get_by_text('You closed this conversation.', exact=False).wait_for()
+        assert state['notifications'] is False
+        await assert_private_phone(page, state)
+        await context.close()
+        print('PASS notification link opens verified private messages, supports reply alerts, reloads safely and closes without marketing signup')
         await browser.close()
 
 

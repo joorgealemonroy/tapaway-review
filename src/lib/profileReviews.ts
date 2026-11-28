@@ -43,7 +43,7 @@ export interface ReviewConfig {
   otpConsentVersion: number;
   otpConsentText: string;
   sms: ReviewSmsConfig | null;
-  contact?: { available: boolean; brandName: string; consentVersion: number; consentText: string;
+  contact?: { channel?: "sms" | "hub"; available: boolean; brandName: string; consentVersion: number; consentText: string;
     smsAvailable: boolean; senderNumber: string | null; termsUrl: string; privacyUrl: string } | null;
 }
 
@@ -70,6 +70,7 @@ export interface ReviewSaveResponse {
   success: true;
   review: PublicProfileReview;
   smsStatus: ReviewSmsStatus;
+  replyAlerts?: boolean;
   contactStatus?: "not_requested" | "allowed" | "off" | "suppressed" | "unavailable";
 }
 

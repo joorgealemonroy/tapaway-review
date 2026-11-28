@@ -140,6 +140,7 @@ Deno.serve(async (req) => {
     let campaignTable = "";
     let campaignRow: Record<string, any> = {};
     let managedProgram = false;
+    let platformProgram = false;
     let campaignType: "restock" | "ordering" | "offers" | null = null;
     let locationId: string | null = null;
     let sendFromNumber = TWILIO_FROM_NUMBER;
@@ -163,13 +164,19 @@ Deno.serve(async (req) => {
       // New managed programs must use their own approved sender and exact
       // merchant/topic consent. They cannot fall back to the generic VIP list.
       const { data: program, error: programError } = await admin.from("profile_sms_programs")
-        .select("brand_name,sender_status,sender_number,registration_reference,sender_verified_at,opt_out_webhook_verified_at")
+        .select("brand_name,sender_status,sender_number,registration_reference,sender_verified_at,opt_out_webhook_verified_at,inbox_channel,platform_sms_status,platform_registration_reference,platform_sms_verified_at")
         .eq("profile_id", profileId).maybeSingle();
       if (programError) return json(503, { error: "Messaging setup is temporarily unavailable." });
       let recipients: { phone: unknown }[] = [];
       if (program) {
         managedProgram = true;
-        if (program.sender_status !== "ready" || !/^\+[1-9]\d{6,14}$/.test(program.sender_number || "")
+        platformProgram = program.inbox_channel === "hub";
+        if (platformProgram) {
+          if (Deno.env.get("TAPAWAY_PROFILE_UPDATES_ENABLED") !== "true" || !Deno.env.get("TWILIO_AUTH_TOKEN")
+            || !/^\+[1-9]\d{7,14}$/.test(TWILIO_FROM_NUMBER || "") || program.platform_sms_status !== "ready"
+            || !program.platform_registration_reference || !program.platform_sms_verified_at)
+            return json(409, { code: "SMS_SENDER_NOT_READY", error: "TapAway update texts are awaiting activation. Your private inbox works independently." });
+        } else if (program.sender_status !== "ready" || !/^\+[1-9]\d{6,14}$/.test(program.sender_number || "")
           || !program.registration_reference || !program.sender_verified_at || !program.opt_out_webhook_verified_at
           || (TWILIO_FROM_NUMBER && normalizePhone(program.sender_number || "") === normalizePhone(TWILIO_FROM_NUMBER))) {
           return json(409, { code: "SMS_SENDER_NOT_READY", error: "Your text list is ready to grow. Sending will open after your business sender is verified." });
@@ -188,8 +195,8 @@ Deno.serve(async (req) => {
         });
         if (result.error) return json(result.error.code === "22023" ? 400 : 503, { error: "This text audience is unavailable. Check the selected location." });
         recipients = result.data || [];
-        sendFromNumber = program.sender_number;
-        senderName = program.brand_name;
+        sendFromNumber = platformProgram ? TWILIO_FROM_NUMBER : program.sender_number;
+        senderName = platformProgram ? `TapAway • ${program.brand_name}` : program.brand_name;
       } else {
         if (body.campaign_type === "offers")
           return json(400, { error: "The offers audience is not set up for this business." });
@@ -396,6 +403,10 @@ Deno.serve(async (req) => {
               }),
             });
             if (!res.ok) {
+              if (platformProgram) {
+                const provider = await res.json().catch(() => null);
+                if (Number(provider?.code) === 21610) await admin.rpc("set_profile_platform_sms_stop", { p_phone: to, p_stop: true });
+              }
               // A definitive rejection can be retried. A timeout stays reserved:
               // the provider may already have accepted it before the connection failed.
               if (reserved && res.status >= 400 && res.status < 500) await admin.from("review_request_sends").delete().eq(ownerCol, ownerId).eq("phone_hash", phoneHash).eq("campaign_id", campaign.id);

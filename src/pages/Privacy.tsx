@@ -64,6 +64,12 @@ const Privacy = () => {
             <li>Message and data rates may apply.</li>
             <li>Reply <strong>STOP</strong> to cancel at any time, or <strong>HELP</strong> for assistance.</li>
           </ul>
+          <div id="customer-conversations" className="mt-5 scroll-mt-24 space-y-3 border-t border-primary/20 pt-5 text-sm text-foreground">
+            <h3 className="text-lg font-semibold">Private hub conversations and TapAway alerts</h3>
+            <p>On participating hubs, you can send a private question or separately allow a business to follow up about your review. The business replies in its TapAway dashboard, and you read and answer inside that hub. Conversations are visible to you, the authorized business team, and authorized TapAway support; they are not public reviews.</p>
+            <p>Optional reply alerts come from TapAway’s number and contain a link to the hub, without the private reply or an access token. Verify the same mobile number when opening a conversation on a new device or after your session expires. Turning on reply alerts does not subscribe you to offers. Updates and offers require their own separate opt-in.</p>
+            <p>You can turn off reply alerts or close a conversation in the hub. Reply STOP to stop texts from TapAway’s number, including reply alerts and updates sent through that number. Your conversation remains accessible in the hub. Reply HELP for help or contact tap@tapaway.co. Message frequency varies; message and data rates may apply. Consent is optional and is not a condition of purchase or leaving a review.</p>
+          </div>
           <div id="review-verification" className="mt-5 scroll-mt-24 space-y-3 border-t border-primary/20 pt-5 text-sm text-foreground">
             <h3 className="text-lg font-semibold">Phone verification and public reviews</h3>
             <p>
@@ -86,7 +92,7 @@ const Privacy = () => {
               For privacy requests, contact <a href="mailto:tap@tapaway.co" className="underline">tap@tapaway.co</a>.
             </p>
             <p>
-              Review follow-up is a separate, optional choice. If you allow it, the business can see
+              On hubs that offer direct business texting, review follow-up is a separate, optional choice. If you allow it, the business can see
               your verified number beside your review in its private customer inbox and text you
               about that review. Messages, delivery status, and your contact choice are stored to
               support the conversation. Sending a question to the business number allows replies

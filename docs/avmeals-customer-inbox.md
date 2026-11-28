@@ -1,21 +1,33 @@
 # AV Meals customer conversations
 
-The AV Meals pickup cards now use the supplied Bakersfield and Lamont addresses, retaining their existing location IDs and opening Google Maps directions. Review follow-up and promotional SMS use separate, unchecked, full-width controls with optional details. Review scores never change the consent flow or public visibility.
+AV Meals uses private hub conversations. Customers verify their mobile number through TapAway, then read and answer in the AV Meals hub. The owner uses Dashboard → Messages → Customer inbox. No AV Meals business or personal sender number is required.
 
-The customer dashboard's Messages tab contains a private customer inbox plus the existing Updates & offers tab. Approved review follow-up is linked to the verified review identity; an inbound customer question grants permission for customer service replies only. Neither creates marketing consent. A verified review session can revoke review follow-up; STOP suppresses customer service and all marketing topics. START restores service conversation permission only.
+Review follow-up and updates/offers remain separate, unchecked choices with large buttons and optional expanded details. The review contact choice explicitly covers private replies and optional TapAway reply alerts. A customer can also ask a question without leaving a review. All review scores follow the same flow and remain public; phones, capabilities, and conversations never appear in the public feed.
 
-## Release and verification
+A reply is saved to the private hub before any SMS attempt. Its optional SMS alert comes from TapAway and contains only the business name and `https://tapaway.co/avmeals?messages=1`. It contains neither the reply body nor an access token. The link restores the customer's existing verified session or asks them to verify the same phone again. A business cannot access another hub's conversations, and a customer cannot select another customer's thread.
 
-- Migration `0054_profile_customer_inbox.sql` is mirrored in the Supabase migrations directory. It adds private tables and scoped RPCs; no public feed exposes customer phone numbers or conversation content.
-- The SQL migration was applied transactionally and recorded in `drizzle.__drizzle_migrations` at `1795892400000`. Separate guarded ops scripts update the two pickup rows and enable AV Meals' inbox preferences.
-- Deploy `profile-review`, `profile-customer-message`, and `twilio-webhook` with the frontend. The new message endpoint validates the JWT and uses the authenticated caller for owner-scoped reservation. Dispatch independently rechecks consent and sender readiness.
-- Replies are idempotent and capped per conversation and hub. Provider timeouts produce an unconfirmed status, never an automatic resend. Signed delivery callbacks update status without regressing delivered/failed messages.
-- Offline checks exercise the actual handlers and SQL for permission isolation, private projection, consent revocation, STOP before signup, duplicate inbound events, sender collisions, provider failures, and delivery receipts. No customer SMS or production reviews were sent during testing.
+## Release
 
-## Activation still required
+Migration `0056_profile_hub_conversations.sql` is mirrored as `20261128230000_profile_hub_conversations.sql`. It introduces private hub threads, messages, consent evidence, and notification attempts, with revoked direct client access and caller-scoped RPCs. AV Meals alone switches to `inbox_channel='hub'`. Existing dedicated SMS programs retain their behavior. The new TapAway updates consent increments AV Meals' consent version; old grants are not silently reused.
 
-As inspected November 28, 2026, AV Meals has no assigned sender number or registration reference; its sender status is pending. `two_way_verified_at` is unset. Review OTP availability is also disabled in production. This release does not claim those external steps are complete.
+Deploy the frontend and the existing edge functions `profile-review`, `profile-customer-message`, `twilio-webhook`, and `send-mass-sms`. Code and DB use the existing TapAway SMS connector; no new number purchase is part of this change.
 
-Connect a dedicated SMS-capable AV Meals number, confirm its approved messaging registration and use cases, and configure the signed inbound/status webhook. Store the provider auth secret only in backend secrets. Verify STOP/HELP/START and inbound delivery, then record sender verification and `two_way_verified_at`; only then mark the sender ready. Never use the client's personal phone or the global TapAway OTP/marketing sender as the AV Meals sender.
+Activation requires the existing `TWILIO_FROM_NUMBER`, `TWILIO_API_KEY`, `LOVABLE_API_KEY`, and `TWILIO_AUTH_TOKEN` backend secrets plus the correctly signed inbound/status webhook. Check the registered TapAway sender's coverage before enabling:
 
-The public “Ask a question by text” link appears only when the dedicated sender and two-way setup are ready. Until then the hub and dashboard show the pending state. Actual OTP verification, review posting, and business texting must be validated with an explicitly authorized test number after activation.
+- `REVIEW_OTP_ENABLED=true`: one-time verification codes for reviews and private messages.
+- `HUB_REPLY_NOTIFICATIONS_ENABLED=true`: fixed platform reply notifications, without customer service message content.
+- `TAPAWAY_PROFILE_UPDATES_ENABLED=true`: optional updates/offers, additionally gated by AV Meals' `platform_sms_status='ready'`, verified registration reference and timestamp in `profile_sms_programs`. These attest actual provider setup and must not be filled speculatively.
+
+The old dedicated `sender_number` and `sender_status` may stay empty/pending. They do not gate hub conversations. A pending or failed text alert never discards the saved hub reply. The dashboard shows hub status and SMS notification status separately.
+
+## Consent, delivery, and limits
+
+Reply alerts default off for new questions. Sending a question permits private service replies only, not marketing. Customers can turn alerts off, close a conversation, or revoke review contact. Closing blocks new owner replies; only a new customer message or explicit new review permission reopens it. Stale request retries cannot reopen a closed conversation.
+
+A signed STOP to TapAway suppresses verification, reply alerts and all managed updates sent through that number. It leaves private hub messages readable. Signed START enables future verification and explicit new choices; it does not restore promotional subscriptions or reply alerts. Dedicated sender programs are independent.
+
+Customer and owner writes are idempotent, scoped, and rate limited. Notification claims are durable and single-use. Alerts are grouped to at most one every five minutes and six per conversation per day. Unknown provider results are never automatically resent. Signed delivery callbacks cannot regress terminal states. No customer data, real messages or reviews are created by offline tests.
+
+## Validation
+
+The release checks run actual edge handlers and isolated PostgreSQL for authorization, consent, duplicate requests, STOP/START, separate marketing permission, stale session recovery, notification failures, and private projections. Browser fixtures exercise mobile verification, private questions, saved-session reopening from notification links, optional alerts, replies and closing. Live verification checks must not send texts or create reviews without an explicitly authorized test recipient.

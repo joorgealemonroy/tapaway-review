@@ -105,8 +105,13 @@ Deno.serve(async (req) => {
     });
 
     const sid = params.get("MessageSid") || "";
+    const platformSender = Deno.env.get("TWILIO_FROM_NUMBER") || "";
     const delivery = params.get("MessageStatus");
     if (delivery && delivery !== "received" && params.get("SmsStatus") !== "received" && /^SM[0-9a-fA-F]{32}$/.test(sid)) {
+      if (platformSender && from === platformSender) {
+        const notice = await admin.rpc("update_profile_hub_notification_delivery", { p_sid: sid, p_phone: to, p_status: delivery });
+        if (notice.error) return twiml(503);
+      }
       const receipt = await admin.rpc("update_profile_customer_delivery", {
         p_sender_number: from, p_phone: to, p_sid: sid, p_status: delivery,
       });
@@ -114,6 +119,10 @@ Deno.serve(async (req) => {
     }
     const event = isStop ? "stop" : (params.get("OptOutType")?.toUpperCase() === "START" || ["START", "UNSTOP"].includes(keyword)) ? "start"
       : (params.get("OptOutType")?.toUpperCase() === "HELP" || ["HELP", "INFO"].includes(keyword)) ? "help" : "message";
+    if (platformSender && to === platformSender && (event === "stop" || event === "start")) {
+      const preference = await admin.rpc("set_profile_platform_sms_stop", { p_phone: from, p_stop: event === "stop" });
+      if (preference.error) return twiml(503);
+    }
     const conversation = await admin.rpc("receive_profile_customer_message", {
       p_sender_number: to, p_phone: from, p_sid: sid,
       p_body: body || (Number(params.get("NumMedia")) > 0 ? "[Customer sent an attachment. Ask them to describe it in a text.]" : ""), p_event: event,

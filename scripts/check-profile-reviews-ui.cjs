@@ -70,7 +70,7 @@ async function compile(file, feed = false) {
     react: 'module.exports=globalThis.__react;',
     '@tanstack/react-query': 'export const useQuery=()=>globalThis.__config;export const useInfiniteQuery=()=>globalThis.__feed;',
     '@/integrations/supabase/client': 'export const supabase=globalThis.__db;',
-    'lucide-react': 'export const CheckCircle2="svg",ChevronDown="svg",Loader2="svg",Star="svg",ShieldCheck="svg",MessageSquare="svg",Check="svg";',
+    'lucide-react': 'export const CheckCircle2="svg",ChevronDown="svg",Loader2="svg",Star="svg",ShieldCheck="svg",MessageSquare="svg",Check="svg",ArrowLeft="svg",Send="svg";',
     ...(feed ? { './PhoneVerifiedReviewForm': 'export const PhoneVerifiedReviewForm="review-form";' } : {}),
   };
   const output = await build({ entryPoints: [path.join(root, file)], bundle: true, write: false, format: 'cjs', jsx: 'transform',
@@ -84,8 +84,8 @@ function fixture(source, options = {}) {
   const configQuery = { data: options.config || config, isPending: false, isError: false, async refetch() {} };
   const feedQuery = { data: { pages: [options.page || { enabled: true, total: 0, average: null, reviews: [], has_more: false }] }, isPending: false, isFetching: false, hasNextPage: false, async refetch() { return { isError: false }; } };
   const db = { functions: { invoke(name, { body }) { const request = { name, body: plain(body), ...deferred() }; requests.push(request); return request.promise; } } };
-  const context = vm.createContext({ console, Promise, Set, Date, URL, crypto, __react: life.react, React: life.react, __db: db, __config: configQuery, __feed: feedQuery,
-    window: { setInterval: () => 1, clearInterval() {}, localStorage: { getItem: k => storage.get(k), setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) } } });
+  const context = vm.createContext({ console, Promise, Set, Date, URLSearchParams, URL, crypto, __react: life.react, React: life.react, __db: db, __config: configQuery, __feed: feedQuery,
+    window: { location: {search:""}, setInterval: () => 1, clearInterval() {}, localStorage: { getItem: k => storage.get(k), setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) } } });
   context.module = { exports: {} }; context.exports = context.module.exports; new vm.Script(source).runInContext(context);
   const Component = options.feed ? context.module.exports.CustomerReviews : context.module.exports.PhoneVerifiedReviewForm;
   life.render(() => Component({ profileId, isPreview: !!options.isPreview, onSaved: async () => { saved++; return true; } }));

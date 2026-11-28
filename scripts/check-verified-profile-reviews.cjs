@@ -20,7 +20,7 @@ const pass = async (name, work) => { await work(); console.log('PASS ' + name); 
       CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
       CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT current_setting('request.jwt.claim.role',true) $$;
       CREATE FUNCTION public.is_admin() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT false $$;
-      CREATE TABLE personal_profiles(id uuid PRIMARY KEY,user_id uuid NOT NULL,subscription_status text DEFAULT 'active',is_approved boolean DEFAULT true,payment_state text DEFAULT 'paying',trial_ends_at timestamptz,created_at timestamptz DEFAULT now(),stripe_subscription_id text);
+      CREATE TABLE personal_profiles(id uuid PRIMARY KEY,username text,user_id uuid NOT NULL,subscription_status text DEFAULT 'active',is_approved boolean DEFAULT true,payment_state text DEFAULT 'paying',trial_ends_at timestamptz,created_at timestamptz DEFAULT now(),stripe_subscription_id text);
       CREATE TABLE personal_email_captures(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),profile_id uuid NOT NULL REFERENCES personal_profiles(id),name text,phone text,email text,message text,created_at timestamptz DEFAULT now(),sms_opt_in boolean DEFAULT false,sms_opt_in_at timestamptz,sms_marketing_opt_in boolean DEFAULT false,sms_marketing_opt_in_at timestamptz,sms_transactional_opt_in boolean DEFAULT false,sms_transactional_opt_in_at timestamptz);
       CREATE TABLE sms_campaigns(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),profile_id uuid NOT NULL REFERENCES personal_profiles(id),message text,recipient_count integer DEFAULT 0,success_count integer DEFAULT 0,failure_count integer DEFAULT 0,created_at timestamptz DEFAULT now());
       CREATE TABLE restaurant_sms_subscribers(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),phone text,sms_opt_in boolean DEFAULT false,sms_opt_in_at timestamptz);
@@ -35,7 +35,7 @@ const pass = async (name, work) => { await work(); console.log('PASS ' + name); 
       assert.ok(start >= 0); await pg.exec(source.slice(start, source.indexOf('$$;', start) + 3));
       if (name.startsWith('guard_') || name.startsWith('throttle_')) await pg.exec(`CREATE TRIGGER fixture_${name} BEFORE INSERT ON personal_email_captures FOR EACH ROW EXECUTE FUNCTION ${name}()`);
     }
-    for (const file of ['20261112060000_profile_locations_and_sms.sql', '20261123050000_profile_reviews.sql', '20261123060000_verified_profile_reviews.sql', '20261128190000_profile_customer_inbox.sql', '20261128190100_preserve_prior_sms_stop.sql']) await pg.exec(read('supabase/migrations/' + file));
+    for (const file of ['20261112060000_profile_locations_and_sms.sql', '20261123050000_profile_reviews.sql', '20261123060000_verified_profile_reviews.sql', '20261128190000_profile_customer_inbox.sql', '20261128190100_preserve_prior_sms_stop.sql','20261128230000_profile_hub_conversations.sql']) await pg.exec(read('supabase/migrations/' + file));
     assert.equal(read('supabase/migrations/20261123060000_verified_profile_reviews.sql'), read('drizzle/migrations/0053_verified_profile_reviews.sql'));
     const a = uid(10), b = uid(11), off = uid(12), noSms = uid(13), owner = uid(1);
     for (const id of [a, b, off, noSms]) {
@@ -46,6 +46,7 @@ const pass = async (name, work) => { await work(); console.log('PASS ' + name); 
 
     const parameters = {
       get_profile_review_config: ['p_profile_id'],
+      profile_hub_customer_action: ['p_profile_id','p_token_hash','p_action','p_body','p_request_id','p_notify','p_consent_version','p_user_agent'],
       create_profile_review_challenge: ['p_profile_id','p_phone','p_challenge_id','p_code_hash','p_otp_consent','p_otp_consent_version','p_user_agent'],
       mark_profile_review_code_sent: ['p_profile_id','p_challenge_id'],
       profile_review_otp_allowed: ['p_phone'], suppress_profile_review_otp: ['p_phone'],
@@ -55,7 +56,7 @@ const pass = async (name, work) => { await work(); console.log('PASS ' + name); 
     };
     async function makeState() {
       const s = environment();
-      Object.assign(s.env, { SUPABASE_URL:'https://database.invalid', TWILIO_API_KEY:'fixture', TWILIO_FROM_NUMBER:'+12025550180', REVIEW_OTP_ENABLED:'true' });
+      Object.assign(s.env, { SUPABASE_URL:'https://database.invalid', TWILIO_API_KEY:'fixture', TWILIO_AUTH_TOKEN:'fixture-signing', TWILIO_FROM_NUMBER:'+12025550180', REVIEW_OTP_ENABLED:'true' });
       const original = s.db.rpc.bind(s.db);
       s.db.rpc = async (name, args) => {
         if (!parameters[name]) return original(name, args);
@@ -302,6 +303,71 @@ const pass = async (name, work) => { await work(); console.log('PASS ' + name); 
       assert.equal((await pg.query("SELECT update_profile_customer_delivery('+16615550999',$1,$2,'delivered') ok",[contactReviewer.phone,sid])).rows[0].ok,true);
       await pg.query("SELECT update_profile_customer_delivery('+16615550999',$1,$2,'sent')",[contactReviewer.phone,sid]);
       assert.equal((await pg.query('SELECT status FROM profile_customer_messages WHERE id=$1',[row.id])).rows[0].status,'delivered');
+    });
+
+    let webReviewer, webThread, webReply;
+    const customer = (who,action,extra={}) => s.call({action,profileId:a,token:who.token,...extra});
+    const hubThread = async who => (await pg.query('SELECT t.* FROM profile_hub_threads t JOIN profile_review_identities i ON i.id=t.identity_id WHERE t.profile_id=$1 AND i.phone=$2',[a,who.phone])).rows[0];
+    const webSend = (thread,body='We can help!',key=randomUUID(),user=owner,profile=a) => asOwner(user,()=>pg.query('SELECT reserve_profile_customer_reply($1,$2,$3,$4) data',[profile,thread,key,body])).then(r=>r.rows[0].data);
+    await pass('Hub conversations require verified capabilities; no business number or marketing permission is required',async()=>{
+      assert.equal(read('drizzle/migrations/0056_profile_hub_conversations.sql'),read('supabase/migrations/20261128230000_profile_hub_conversations.sql'));
+      await pg.query("UPDATE profile_sms_programs SET inbox_channel='hub',sender_status='pending',sender_number=NULL WHERE profile_id=$1",[a]);
+      await pg.query("UPDATE personal_profiles SET username='avmeals' WHERE id=$1",[a]);
+      webReviewer=await identity();
+      assert.equal((await customer(webReviewer,'conversation')).body.messages.length,0);
+      assert.equal((await customer({token:'0'.repeat(64)},'conversation')).status,401);
+      assert.equal((await s.call({action:'conversation',profileId:b,token:webReviewer.token})).status,503);
+      const cfg=(await s.call({action:'config',profileId:a})).body;assert.equal(cfg.contact.channel,'hub');assert.equal(cfg.contact.consentVersion,2);
+      assert.equal((await save(webReviewer,{contactConsent:true,contactVersion:1})).status,400);
+      assert.equal((await save(webReviewer,{contactConsent:true,contactVersion:2})).body.contactStatus,'allowed');
+      webThread=await hubThread(webReviewer);assert.equal(webThread.review_contact_allowed,true);
+      assert.equal((await pg.query('SELECT count(*)::int n FROM profile_sms_contacts WHERE profile_id=$1 AND phone=$2',[a,webReviewer.phone])).rows[0].n,0);
+      webReply=await webSend(webThread.id);assert.equal(webReply.channel,'hub');assert.equal(webReply.status,'sent');
+      const messages=(await customer(webReviewer,'conversation')).body.messages;assert.equal(messages.length,1);assert.equal(messages[0].body,'We can help!');
+      assert.ok(!JSON.stringify(await feed(a)).includes('We can help!'));
+      for(const role of ['anon','authenticated']){await pg.exec('SET ROLE '+role);try{for(const table of ['profile_hub_threads','profile_hub_messages','profile_hub_contact_events','profile_hub_notifications'])await assert.rejects(()=>pg.query('SELECT * FROM '+table),/permission denied/);await assert.rejects(()=>pg.query("SELECT profile_hub_customer_action($1,$2,'conversation')",[a,hash(webReviewer.token)]),/permission denied/);}finally{await pg.exec('RESET ROLE');}}
+    });
+    await pass('Hub replies and questions are scoped, idempotent and recover after reconnecting',async()=>{
+      await assert.rejects(()=>webSend(webThread.id,'Wrong owner',randomUUID(),uid(999)),/Forbidden/);
+      await assert.rejects(()=>webSend(webThread.id,'Wrong profile',randomUUID(),owner,b),/Conversation unavailable/);
+      const key=randomUUID();const first=await webSend(webThread.id,'Another reply',key),retry=await webSend(webThread.id,'Another reply',key);assert.equal(first.id,retry.id);assert.equal(retry.created,false);
+      await assert.rejects(()=>webSend(webThread.id,'Changed body',key),/already submitted/);
+      const question={requestId:randomUUID(),message:'Can I pick up tomorrow?',notificationConsent:true,notificationVersion:2};
+      assert.equal((await customer(webReviewer,'send_message',question)).status,200);assert.equal((await customer(webReviewer,'send_message',question)).status,200);
+      assert.equal((await pg.query("SELECT count(*)::int n FROM profile_hub_messages WHERE thread_id=$1 AND direction='inbound'",[webThread.id])).rows[0].n,1);
+      const inbox=(await asOwner(owner,()=>pg.query('SELECT get_profile_customer_inbox($1,$2,0) data',[a,webThread.id]))).rows[0].data;
+      assert.equal(inbox.channel,'hub');assert.equal(inbox.senderReady,true);assert.equal(inbox.threads[0].unread,true);
+      await asOwner(owner,()=>pg.query('SELECT mark_profile_customer_thread_read($1,$2)',[a,webThread.id]));
+      assert.equal((await customer(webReviewer,'conversation')).body.messages.at(-1).status,'read');
+      const stranger=await identity();assert.equal((await customer(stranger,'conversation')).body.messages.length,0);
+    });
+    await pass('Reply alerts have separate consent, single claims, rate limits, and global STOP protection',async()=>{
+      const first=(await pg.query('SELECT claim_profile_hub_notification($1,true) data',[webReply.id])).rows[0].data;assert.equal(first.claimed,true);assert.equal(first.phone,webReviewer.phone);
+      assert.equal((await pg.query('SELECT claim_profile_hub_notification($1,true) data',[webReply.id])).rows[0].data.claimed,false);
+      const second=await webSend(webThread.id,'A quick detail');assert.equal((await pg.query('SELECT claim_profile_hub_notification($1,true) data',[second.id])).rows[0].data.status,'throttled');
+      await pg.query('SELECT set_profile_platform_sms_stop($1,true)',[webReviewer.phone]);
+      assert.equal((await pg.query('SELECT profile_hub_notification_allowed($1) ok',[webReply.id])).rows[0].ok,false);
+      const afterStop=await customer(webReviewer,'conversation');assert.equal(afterStop.body.notifications,false);assert.equal(afterStop.body.closed,false);assert.ok(afterStop.body.messages.length>0);
+      const id=randomUUID();await customer(webReviewer,'message_preferences',{requestId:id,notificationConsent:true,notificationVersion:2});assert.equal((await customer(webReviewer,'conversation')).body.notifications,false);
+      assert.equal((await webSend(webThread.id,'You can still read this here')).status,'sent');
+      await pg.query('SELECT set_profile_platform_sms_stop($1,false)',[webReviewer.phone]);assert.equal((await customer(webReviewer,'conversation')).body.notifications,false);
+      await customer(webReviewer,'message_preferences',{requestId:randomUUID(),notificationConsent:true,notificationVersion:2});assert.equal((await customer(webReviewer,'conversation')).body.notifications,true);
+    });
+    await pass('Closing prevents owner replies and stale requests never reopen a conversation',async()=>{
+      const key=randomUUID(),question={requestId:key,message:'Thanks',notificationConsent:true,notificationVersion:2};await customer(webReviewer,'send_message',question);
+      await customer(webReviewer,'close_conversation',{requestId:randomUUID()});
+      await assert.rejects(()=>webSend(webThread.id,'Closed'),/not allowed contact/);
+      await customer(webReviewer,'send_message',question);assert.equal((await customer(webReviewer,'conversation')).body.closed,true);
+      await customer(webReviewer,'send_message',{...question,requestId:randomUUID(),message:'A new question'});assert.equal((await customer(webReviewer,'conversation')).body.closed,false);
+      assert.equal((await webSend(webThread.id,'Welcome back')).status,'sent');
+    });
+    await pass('TapAway updates remain gated by registration, exact marketing consent, and shared STOP',async()=>{
+      assert.equal((await pg.query("SELECT profile_location_sms_recipient_allowed($1,$2,'offers',NULL,'+12025550180') ok",[a,webReviewer.phone])).rows[0].ok,false);
+      await save(webReviewer,{marketingConsent:true,consentVersion:1});
+      await pg.query("UPDATE profile_sms_programs SET platform_sms_status='ready',platform_registration_reference='isolated-test',platform_sms_verified_at=now() WHERE profile_id=$1",[a]);
+      assert.equal((await pg.query("SELECT profile_location_sms_recipient_allowed($1,$2,'offers',NULL,'+12025550180') ok",[a,webReviewer.phone])).rows[0].ok,true);
+      await pg.query('SELECT set_profile_platform_sms_stop($1,true)',[webReviewer.phone]);
+      assert.equal((await pg.query("SELECT profile_location_sms_recipient_allowed($1,$2,'offers',NULL,'+12025550180') ok",[a,webReviewer.phone])).rows[0].ok,false);
     });
     console.log(`${checks} verified-review checks passed. No real messages or network access.`);
   } finally { await pg.close(); }
