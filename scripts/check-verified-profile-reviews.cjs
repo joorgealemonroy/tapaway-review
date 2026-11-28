@@ -35,7 +35,7 @@ const pass = async (name, work) => { await work(); console.log('PASS ' + name); 
       assert.ok(start >= 0); await pg.exec(source.slice(start, source.indexOf('$$;', start) + 3));
       if (name.startsWith('guard_') || name.startsWith('throttle_')) await pg.exec(`CREATE TRIGGER fixture_${name} BEFORE INSERT ON personal_email_captures FOR EACH ROW EXECUTE FUNCTION ${name}()`);
     }
-    for (const file of ['20261112060000_profile_locations_and_sms.sql', '20261123050000_profile_reviews.sql', '20261123060000_verified_profile_reviews.sql']) await pg.exec(read('supabase/migrations/' + file));
+    for (const file of ['20261112060000_profile_locations_and_sms.sql', '20261123050000_profile_reviews.sql', '20261123060000_verified_profile_reviews.sql', '20261128190000_profile_customer_inbox.sql', '20261128190100_preserve_prior_sms_stop.sql']) await pg.exec(read('supabase/migrations/' + file));
     assert.equal(read('supabase/migrations/20261123060000_verified_profile_reviews.sql'), read('drizzle/migrations/0053_verified_profile_reviews.sql'));
     const a = uid(10), b = uid(11), off = uid(12), noSms = uid(13), owner = uid(1);
     for (const id of [a, b, off, noSms]) {
@@ -51,7 +51,7 @@ const pass = async (name, work) => { await work(); console.log('PASS ' + name); 
       profile_review_otp_allowed: ['p_phone'], suppress_profile_review_otp: ['p_phone'],
       verify_profile_review_challenge: ['p_profile_id','p_challenge_id','p_code_hash','p_verification_id','p_token_hash'],
       get_profile_review_session: ['p_profile_id','p_token_hash'],
-      save_verified_profile_review: ['p_profile_id','p_token_hash','p_rating','p_comment','p_submission_id','p_request_hash','p_marketing_consent','p_consent_version','p_user_agent'],
+      save_verified_profile_review_with_contact: ['p_profile_id','p_token_hash','p_rating','p_comment','p_submission_id','p_request_hash','p_marketing_consent','p_consent_version','p_user_agent','p_contact_consent','p_contact_version'],
     };
     async function makeState() {
       const s = environment();
@@ -226,6 +226,82 @@ const pass = async (name, work) => { await work(); console.log('PASS ' + name); 
       await assert.rejects(()=>issue(daily,a),error=>error.code==='P0001');
       for(let i=0;i<100;i++)await seed(nextPhone(),b,'2 minutes');
       await assert.rejects(()=>issue(nextPhone(),b),error=>error.code==='P0001');
+    });
+    const asOwner = async (user, fn) => {
+      await pg.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[user]);
+      await pg.exec('SET ROLE authenticated');
+      try { return await fn(); } finally { await pg.exec('RESET ROLE'); }
+    };
+    const threadFor = async phone => (await pg.query('SELECT * FROM profile_customer_threads WHERE profile_id=$1 AND phone=$2',[a,phone])).rows[0];
+    let contactReviewer, contactThread;
+    await pass('Review follow-up requires separate consent, stays private, and never enrolls marketing', async () => {
+      assert.equal(read('supabase/migrations/20261128190000_profile_customer_inbox.sql'),read('drizzle/migrations/0054_profile_customer_inbox.sql'));
+      await pg.query('UPDATE profile_sms_programs SET inbox_enabled=true WHERE profile_id=$1',[a]);
+      contactReviewer=await identity();
+      await save(contactReviewer,{contactConsent:false});
+      assert.equal(await threadFor(contactReviewer.phone),undefined);
+      const result=await save(contactReviewer,{rating:1,contactConsent:true,contactVersion:1});
+      assert.equal(result.status,200); assert.equal(result.body.contactStatus,'allowed');
+      contactThread=await threadFor(contactReviewer.phone);
+      assert.ok(contactThread.review_contact_consent_at);
+      assert.equal((await pg.query('SELECT * FROM profile_sms_contacts WHERE profile_id=$1 AND phone=$2',[a,contactReviewer.phone])).rows.length,0);
+      assert.ok(!JSON.stringify(await feed(a)).includes(contactReviewer.phone));
+      const session=await s.call({action:'session',profileId:a,token:contactReviewer.token}); assert.equal(session.body.contactConsent,true);
+      assert.equal((await save(contactReviewer,{contactConsent:true,contactVersion:2})).status,400);
+      for(const role of ['anon','authenticated']) { await pg.exec('SET ROLE '+role); try {
+        for(const table of ['profile_customer_threads','profile_customer_messages','profile_review_contact_events']) await assert.rejects(()=>pg.query('SELECT * FROM '+table),/permission denied/);
+      } finally {await pg.exec('RESET ROLE');} }
+    });
+    await pass('Only the hub owner can read conversations; pending senders cannot send',async()=>{
+      await assert.rejects(()=>asOwner(uid(999),()=>pg.query('SELECT get_profile_customer_inbox($1,$2,0)',[a,contactThread.id])),/Forbidden/);
+      const inbox=await asOwner(owner,()=>pg.query('SELECT get_profile_customer_inbox($1,$2,0) data',[a,contactThread.id]));
+      assert.equal(inbox.rows[0].data.senderReady,false);
+      assert.equal(inbox.rows[0].data.threads.find(t=>t.id===contactThread.id).review.rating,1);
+      await assert.rejects(()=>asOwner(owner,()=>pg.query('SELECT reserve_profile_customer_reply($1,$2,$3,$4)',[a,contactThread.id,randomUUID(),'How can we help?'])),/setup is pending/);
+      await pg.query("UPDATE profile_sms_programs SET sender_status='ready',registration_reference='test-registration',sender_verified_at=now(),opt_out_webhook_verified_at=now(),two_way_verified_at=now() WHERE profile_id=$1",[a]);
+    });
+    await pass('Replies are scoped and idempotent; revoked review permission is enforced at dispatch',async()=>{
+      const key=randomUUID();
+      const reserve=()=>asOwner(owner,()=>pg.query('SELECT reserve_profile_customer_reply($1,$2,$3,$4) data',[a,contactThread.id,key,'How can we help?'])).then(r=>r.rows[0].data);
+      const first=await reserve(), retry=await reserve(); assert.equal(first.created,true);assert.equal(retry.created,false);assert.equal(first.id,retry.id);assert.equal(first.to,contactReviewer.phone);assert.match(first.body,/^A.V. Meal Preps:/);
+      assert.equal((await pg.query('SELECT profile_customer_send_allowed($1,$2) allowed',[first.id,'+16615550999'])).rows[0].allowed,true);
+      await assert.rejects(()=>asOwner(owner,()=>pg.query('SELECT reserve_profile_customer_reply($1,$2,$3,$4)',[b,contactThread.id,randomUUID(),'Wrong hub'])),/Conversation unavailable/);
+      const revoked=await save(contactReviewer,{contactConsent:false,contactVersion:1});assert.equal(revoked.body.contactStatus,'off');
+      assert.equal((await pg.query('SELECT profile_customer_send_allowed($1,$2) allowed',[first.id,'+16615550999'])).rows[0].allowed,false);
+      assert.equal((await s.call({action:'session',profileId:a,token:contactReviewer.token})).body.contactConsent,false);
+    });
+    const inbound=(phone,sid,body,event='message',sender='+16615550999')=>pg.query('SELECT receive_profile_customer_message($1,$2,$3,$4,$5) result',[sender,phone,sid,body,event]);
+    await pass('Inbound questions deduplicate by provider ID; STOP and START affect service permission only',async()=>{
+      const phone=nextPhone(),sid='SM'+'c'.repeat(32);
+      await inbound(phone,sid,'Is pickup available?'); await inbound(phone,sid,'Is pickup available?');
+      const t=await threadFor(phone);assert.ok(t.support_consent_at);
+      assert.equal((await pg.query('SELECT count(*)::int n FROM profile_customer_messages WHERE thread_id=$1',[t.id])).rows[0].n,1);
+      await inbound(phone,'','STOP','stop');await inbound(phone,'SM'+'d'.repeat(32),'Hi');
+      assert.ok((await threadFor(phone)).opted_out_at);
+      await assert.rejects(()=>asOwner(owner,()=>pg.query('SELECT reserve_profile_customer_reply($1,$2,$3,$4)',[a,t.id,randomUUID(),'Hello'])),/not allowed contact or has opted out/);
+      await inbound(phone,'','START','start');const restarted=await threadFor(phone);assert.equal(restarted.opted_out_at,null);assert.ok(restarted.support_consent_at);
+      assert.equal((await pg.query('SELECT count(*)::int n FROM profile_sms_contacts WHERE profile_id=$1 AND phone=$2',[a,phone])).rows[0].n,0);
+      assert.equal((await inbound(phone,'SM'+'e'.repeat(32),'wrong destination','message','+16615550000')).rows[0].result,false);
+    });
+    await pass('STOP before any review consent is durable and cannot be cleared by saving or editing a review',async()=>{
+      await inbound(contactReviewer.phone,'','STOP','stop');
+      const blocked=await save(contactReviewer,{contactConsent:true,contactVersion:1});assert.equal(blocked.body.contactStatus,'suppressed');
+      assert.ok((await threadFor(contactReviewer.phone)).opted_out_at);
+    });
+    await pass('A pre-inbox marketing STOP is inherited by incoming questions until signed START',async()=>{
+      const reviewer=await identity();await save(reviewer,{marketingConsent:true,consentVersion:1});
+      await pg.query("SELECT revoke_profile_location_sms('+16615550999',$1)",[reviewer.phone]);
+      assert.equal(await threadFor(reviewer.phone),undefined);
+      await inbound(reviewer.phone,'SM'+'8'.repeat(32),'A question after old STOP');assert.ok((await threadFor(reviewer.phone)).opted_out_at);
+      await inbound(reviewer.phone,'','START','start');await inbound(reviewer.phone,'SM'+'9'.repeat(32),'Thanks');assert.equal((await threadFor(reviewer.phone)).opted_out_at,null);
+    });
+    await pass('Delivery receipts are sender/recipient scoped and terminal states cannot regress',async()=>{
+      const row=(await pg.query("SELECT * FROM profile_customer_messages WHERE direction='outbound' LIMIT 1")).rows[0];
+      const sid='SM'+'f'.repeat(32);await pg.query("UPDATE profile_customer_messages SET provider_sid=$1,status='accepted' WHERE id=$2",[sid,row.id]);
+      assert.equal((await pg.query("SELECT update_profile_customer_delivery('+16615550000',$1,$2,'delivered') ok",[contactReviewer.phone,sid])).rows[0].ok,false);
+      assert.equal((await pg.query("SELECT update_profile_customer_delivery('+16615550999',$1,$2,'delivered') ok",[contactReviewer.phone,sid])).rows[0].ok,true);
+      await pg.query("SELECT update_profile_customer_delivery('+16615550999',$1,$2,'sent')",[contactReviewer.phone,sid]);
+      assert.equal((await pg.query('SELECT status FROM profile_customer_messages WHERE id=$1',[row.id])).rows[0].status,'delivered');
     });
     console.log(`${checks} verified-review checks passed. No real messages or network access.`);
   } finally { await pg.close(); }

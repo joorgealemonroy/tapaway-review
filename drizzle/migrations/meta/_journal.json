@@ -379,6 +379,20 @@
       "when": 1795413600000,
       "tag": "0053_verified_profile_reviews",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1795892400000,
+      "tag": "0054_profile_customer_inbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1795892460000,
+      "tag": "0055_preserve_prior_sms_stop",
+      "breakpoints": true
     }
   ]
 }

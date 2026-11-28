@@ -81,7 +81,7 @@ async function sender(status='ready') {
  });
  await pass('Only signed Twilio STOP messages can revoke the merchant selected by the destination number',async()=>{
   const s=environment();const webhookUrl='https://functions.invalid/twilio-webhook';Object.assign(s.env,{SUPABASE_URL:'https://database.invalid',TWILIO_AUTH_TOKEN:'fixture-secret',TWILIO_WEBHOOK_URL:webhookUrl});s.context.Deno.serve=h=>s.context.__handler=h;
-  s.db.rows('personal_email_captures').push({profile_id:'unrelated',phone:'+16615550123',sms_opt_in:true});const calls=[];s.db.rpc=async(name,args)=>{assert.equal(name,'revoke_profile_location_sms');calls.push(args);return{data:true,error:null};};
+  s.db.rows('personal_email_captures').push({profile_id:'unrelated',phone:'+16615550123',sms_opt_in:true});const calls=[];s.db.rpc=async(name,args)=>{if(name==='receive_profile_customer_message')return{data:true,error:null};assert.equal(name,'revoke_profile_location_sms');calls.push(args);return{data:true,error:null};};
   const h=await load('supabase/functions/twilio-webhook/index.ts',s);const params=new URLSearchParams({From:'+16615550123',To:'+16615550999',Body:'Stop',OptOutType:'STOP'});
   const signed=webhookUrl+[...params.keys()].sort().map(k=>k+params.get(k)).join('');const sig=createHmac('sha1','fixture-secret').update(signed).digest('base64');
   const req=(signature,body=params.toString())=>new Request(webhookUrl,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','x-twilio-signature':signature},body});
@@ -95,7 +95,7 @@ async function sender(status='ready') {
    const h=await load('supabase/functions/twilio-webhook/index.ts',s);const params=new URLSearchParams({From:'+16615550123',To:'+12025550180',Body:'STOP'});
    const signed=webhookUrl+[...params.keys()].sort().map(k=>k+params.get(k)).join('');const sig=createHmac('sha1','fixture-secret').update(signed).digest('base64');
    const r=await h(new Request(webhookUrl,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','x-twilio-signature':sig},body:params.toString()}));
-   assert.equal(r.status,200);assert.deepEqual(calls.map(c=>c.name),['revoke_profile_location_sms','suppress_profile_review_otp','revoke_legacy_shared_sms']);assert.equal(calls[1].args.p_phone,'+16615550123');assert.equal(calls[2].args.p_phone,'+16615550123');
+   assert.equal(r.status,200);assert.deepEqual(calls.map(c=>c.name),['receive_profile_customer_message','revoke_profile_location_sms','suppress_profile_review_otp','revoke_legacy_shared_sms']);assert.equal(calls[2].args.p_phone,'+16615550123');assert.equal(calls[3].args.p_phone,'+16615550123');
   }
  });
  console.log(`${checks} managed location handler checks passed. No external traffic.`);

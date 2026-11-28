@@ -56,14 +56,12 @@ const openNote = f => {
   return find(f.life.read(), 'textarea');
 };
 const comment = (f, value) => openNote(f).props.onChange({ target: { value } });
+const offerChoice = f => button(f, 'Opt in for messages');
 const openOffers = f => {
-  if (!input(f, 'checkbox')) {
-    const trigger = button(f, 'Messages & offers (optional)') || button(f, 'Messages & offers selected');
-    assert.ok(trigger, 'Offers can be inspected separately');
-    assert.equal(trigger.props.type, 'button', 'Opening offers must not submit the phone or review form');
-    trigger.props.onClick();
-  }
-  return input(f, 'checkbox');
+  const trigger = button(f, 'Show more about messages');
+  if (trigger) { assert.equal(trigger.props.type,'button'); trigger.props.onClick(); }
+  const choice=offerChoice(f);
+  return {props:{checked:choice.props['aria-checked'],onChange:()=>choice.props.onClick()}};
 };
 const answer = async (request, value, error = null) => { assert.ok(request, 'Expected a controlled request'); request.resolve({ data: value, error }); await flush(); };
 
@@ -72,7 +70,7 @@ async function compile(file, feed = false) {
     react: 'module.exports=globalThis.__react;',
     '@tanstack/react-query': 'export const useQuery=()=>globalThis.__config;export const useInfiniteQuery=()=>globalThis.__feed;',
     '@/integrations/supabase/client': 'export const supabase=globalThis.__db;',
-    'lucide-react': 'export const CheckCircle2="svg",ChevronDown="svg",Loader2="svg",Star="svg",ShieldCheck="svg";',
+    'lucide-react': 'export const CheckCircle2="svg",ChevronDown="svg",Loader2="svg",Star="svg",ShieldCheck="svg",MessageSquare="svg",Check="svg";',
     ...(feed ? { './PhoneVerifiedReviewForm': 'export const PhoneVerifiedReviewForm="review-form";' } : {}),
   };
   const output = await build({ entryPoints: [path.join(root, file)], bundle: true, write: false, format: 'cjs', jsx: 'transform',
@@ -187,11 +185,11 @@ async function verify(f, own = null) {
   await pass('Consent is explicit, separate from verification, and SMS failure does not turn a saved review into a failure', async () => {
     const f = fixture(formSource); select(f, 3); continueReview(f);
     assert.equal(openOffers(f).props.checked, false);
-    button(f, 'Messages & offers (optional)').props.onClick();
-    assert.equal(input(f, 'checkbox'), undefined, 'The optional panel can be collapsed');
+    button(f, 'Show less about messages').props.onClick();
+    assert.ok(!text(f.life.read()).includes(config.sms.consentText), 'Long details can be collapsed');
     assert.equal(openOffers(f).props.checked, false, 'Opening or closing details never opts in');
-    input(f, 'checkbox').props.onChange({ target: { checked: true } });
-    assert.ok(button(f, 'Messages & offers selected'));
+    offerChoice(f).props.onClick();
+    assert.equal(offerChoice(f).props['aria-checked'],true);
     assert.equal(f.requests.length, 0); await verify(f);
     assert.ok(f.requests.every(r => r.body.action !== 'save'));
     submit(f); assert.equal(f.requests.at(-1).body.marketingConsent, true); assert.equal(f.requests.at(-1).body.consentVersion, 2);
@@ -240,6 +238,18 @@ async function verify(f, own = null) {
     submit(f); assert.equal(f.requests.length, 2); comment(f, '🥗'.repeat(600)); submit(f); assert.equal(f.requests.length, 3);
     assert.equal(f.requests.at(-1).body.marketingConsent, false);
     await answer(f.requests.at(-1), { success: true, review: review(5, '🥗'.repeat(600)), smsStatus: 'not_requested' });
+  });
+  await pass('Large contact and offers buttons are independent, optional, and expose details without requiring expansion',async()=>{
+    const contact={available:true,brandName:'A.V. Meal Preps',consentVersion:1,consentText:'Review follow-up only.',smsAvailable:false,senderNumber:null,termsUrl:'https://example.invalid/terms',privacyUrl:'https://example.invalid/privacy'};
+    const f=fixture(formSource,{config:{...config,contact}});select(f,1);continueReview(f);
+    const choice=button(f,'Yes, you may text me');assert.equal(choice.props['aria-checked'],false);assert.match(choice.props.className,/min-h-12 w-full/);
+    assert.equal(offerChoice(f).props['aria-checked'],false);
+    button(f,'Show more about review contact').props.onClick();assert.equal(button(f,'Yes, you may text me').props['aria-checked'],false);
+    button(f,'Yes, you may text me').props.onClick();assert.equal(offerChoice(f).props['aria-checked'],false);
+    await verify(f);submit(f);const request=f.requests.at(-1);assert.equal(request.body.contactConsent,true);assert.equal(request.body.contactVersion,1);assert.equal(request.body.marketingConsent,false);
+    await answer(request,{success:true,review:review(1),smsStatus:'not_requested',contactStatus:'allowed'});
+    button(f,'Edit my review').props.onClick();assert.equal(button(f,'Yes, you may text me').props['aria-checked'],true);
+    button(f,'Yes, you may text me').props.onClick();submit(f);assert.equal(f.requests.at(-1).body.contactConsent,false);
   });
   console.log(`${checks} offline phone-review component checks passed. No external traffic.`);
 })().catch(error => { console.error(error); process.exitCode = 1; });

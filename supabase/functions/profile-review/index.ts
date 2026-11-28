@@ -55,6 +55,11 @@ serve(async req => {
     if (body.action === "config") {
       const { data, error } = await db.rpc("get_profile_review_config", { p_profile_id: profileId });
       if (error || !data) return failure("VERIFICATION_UNAVAILABLE", "Reviews are temporarily unavailable.", 503);
+      const shared = Deno.env.get("TWILIO_FROM_NUMBER");
+      const transportReady = !!(Deno.env.get("LOVABLE_API_KEY") && Deno.env.get("TWILIO_API_KEY") && Deno.env.get("TWILIO_AUTH_TOKEN"));
+      if (data.contact && (!transportReady || data.contact.senderNumber === shared)) {
+        data.contact.smsAvailable = false; data.contact.senderNumber = null;
+      }
       return accessJson({ ...data, verificationAvailable: data.enabled === true && !!otpSender() });
     }
 
@@ -129,11 +134,15 @@ serve(async req => {
       || typeof body.submissionId !== "string" || !UUID.test(body.submissionId)
       || (body.marketingConsent !== true && body.marketingConsent !== false)) return failure("INVALID_REQUEST", "Choose 1 to 5 stars and keep feedback to 600 characters.", 400);
     const consentVersion = Number.isInteger(body.consentVersion) && Number(body.consentVersion) > 0 ? Number(body.consentVersion) : null;
-    const requestHash = await hashValue(JSON.stringify([profileId, body.rating, comment || null, body.marketingConsent, consentVersion]));
-    const { data, error } = await db.rpc("save_verified_profile_review", {
+    if (body.contactConsent !== undefined && typeof body.contactConsent !== "boolean") return failure("INVALID_REQUEST", "Please check your contact preference.", 400);
+    if (body.contactConsent === true && body.contactVersion !== 1) return failure("INVALID_REQUEST", "Refresh the review form before trying again.", 400);
+    const contactConsent = typeof body.contactConsent === "boolean" ? body.contactConsent : null;
+    const requestHash = await hashValue(JSON.stringify([profileId, body.rating, comment || null, body.marketingConsent, consentVersion, contactConsent, body.contactVersion ?? null]));
+    const { data, error } = await db.rpc("save_verified_profile_review_with_contact", {
       p_profile_id: profileId, p_token_hash: tokenHash, p_rating: body.rating, p_comment: comment || null,
       p_submission_id: body.submissionId, p_request_hash: requestHash,
       p_marketing_consent: body.marketingConsent === true, p_consent_version: consentVersion, p_user_agent: userAgent(req),
+      p_contact_consent: contactConsent, p_contact_version: body.contactVersion === 1 ? 1 : null,
     });
     if (error) return databaseFailure(error);
     if (!data?.review) return failure("SAVE_UNAVAILABLE", "We couldn’t confirm your review. Please try again.", 503);
