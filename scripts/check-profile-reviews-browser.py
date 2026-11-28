@@ -472,7 +472,7 @@ async def run():
         alerts = chat.get_by_role('checkbox', name='Text me when they reply', exact=True)
         assert not await alerts.is_checked()
         await alerts.click()
-        await page.wait_for_function('document.querySelector('[role="checkbox"][aria-checked="true"]') !== null')
+        await page.locator('[role="checkbox"][aria-checked="true"]').wait_for()
         await chat.get_by_role('button', name='Send message', exact=True).click()
         await chat.get_by_text('Can I pick up at the Bakersfield location?', exact=True).wait_for()
         state['chat_messages'].append({'id': '88888888-8888-4888-8888-888888888888', 'direction': 'outbound', 'body': 'Yes, pickup is available at 1601 Panama Ln, Unit D109.', 'created_at': '2026-11-28T12:01:00Z', 'status': 'sent'})
