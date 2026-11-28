@@ -85,7 +85,18 @@ const Privacy = () => {
               Verify your number again when your session expires or when using another device.
               For privacy requests, contact <a href="mailto:tap@tapaway.co" className="underline">tap@tapaway.co</a>.
             </p>
-            <p className="text-xs text-muted-foreground">Review verification privacy details updated November 22, 2026.</p>
+            <p>
+              Review follow-up is a separate, optional choice. If you allow it, the business can see
+              your verified number beside your review in its private customer inbox and text you
+              about that review. Messages, delivery status, and your contact choice are stored to
+              support the conversation. Sending a question to the business number allows replies
+              about that question; it does not subscribe you to promotional messages.
+              You can turn off review follow-up when editing your review, or reply STOP to the
+              business number to stop its texts. Reply HELP or contact tap@tapaway.co for assistance.
+              Message frequency varies and message and data rates may apply. Contact permission
+              is not required to leave a review or make a purchase.
+            </p>
+            <p className="text-xs text-muted-foreground">Review verification privacy details updated November 28, 2026.</p>
           </div>
         </div>
 

@@ -68,7 +68,11 @@ async def mount(browser, data, width=390, reviews=None, own_review=None, fail_on
         'sms': {'available': sms_available, 'brandName': 'A.V. Meal Preps', 'consentVersion': 2,
             'consentText': 'I agree to receive recurring automated marketing texts from A.V. Meal Preps about offers and announcements. Message frequency varies. Consent is not a condition of purchase. Message and data rates may apply. Reply STOP to unsubscribe or HELP for help.',
             'termsUrl': 'https://tapaway.co/terms', 'privacyUrl': 'https://tapaway.co/privacy',
-            'frequencyText': 'Message frequency varies.'} if sms_available else None}
+            'frequencyText': 'Message frequency varies.'} if sms_available else None,
+        'contact': {'available': True, 'brandName': 'A.V. Meal Preps', 'consentVersion': 1,
+            'consentText': 'Optional review follow-up only. No promotional signup.',
+            'smsAvailable': False, 'senderNumber': None, 'termsUrl': 'https://tapaway.co/terms',
+            'privacyUrl': 'https://tapaway.co/privacy'}}
 
     async def handle(route):
         request = route.request
@@ -150,7 +154,7 @@ async def mount(browser, data, width=390, reviews=None, own_review=None, fail_on
                     assert body.get('consentVersion') == config['sms']['consentVersion']
                     state['marketing_subscriptions'].append({'review': row['id'], 'version': body['consentVersion']})
                     sms_status = 'subscribed'
-                return await reply({'success': True, 'review': row, 'smsStatus': sms_status})
+                return await reply({'success': True, 'review': row, 'smsStatus': sms_status, 'contactStatus': 'allowed' if body.get('contactConsent') else 'off'})
             raise AssertionError('Unknown review action: ' + str(action))
         if '/rest/v1/personal_links' in pathname:
             return await reply(data['links'])
@@ -201,9 +205,10 @@ async def open_note(page):
 
 async def open_offers(page):
     region = reviews_region(page)
-    checkbox = region.get_by_role('checkbox')
-    if not await checkbox.count():
-        await region.get_by_role('button', name=re.compile(r'^Messages & offers(?: \(optional\)| selected)$')).click()
+    checkbox = region.get_by_role('checkbox', name='Opt in for messages', exact=True)
+    more = region.get_by_role('button', name='Show more about messages', exact=True)
+    if await more.count():
+        await more.click()
     await checkbox.wait_for()
     return checkbox
 
@@ -287,7 +292,7 @@ async def run():
         await continue_review(page)
         assert await region.get_by_role('radiogroup').count() == 0, 'Verification shows a summary instead of repeating the full draft'
         assert await region.get_by_role('textbox', name='Your feedback (optional)', exact=True).count() == 0
-        assert await region.get_by_role('checkbox').count() == 0, 'Offers start collapsed on the phone step'
+        assert await region.get_by_role('checkbox', name='Opt in for messages').count() == 1, 'Opt-in is visible on the phone step'
         await page.screenshot(path=str(OUTPUT / 'avmeals-mobile-phone.png'), full_page=True)
         marketing = await open_offers(page)
         assert not await marketing.is_checked(), 'Marketing is unchecked by default'
@@ -304,6 +309,7 @@ async def run():
         assert len(state['writes']) == 1
         assert state['writes'][0].get('comment') is None, 'Star-only verified reviews work'
         assert state['writes'][0]['marketingConsent'] is False
+        assert state['writes'][0]['contactConsent'] is False
         assert len(state['reviews']) == 1 and state['reviews'][0]['phone_verified'] is True
         await assert_private_phone(page, state)
         print('PASS compact rating step, deferred phone and offers, verified OTP with invalid-code retry, optional star-only review, default-unchecked marketing, top reviews and two pickup cards')
@@ -320,7 +326,8 @@ async def run():
         await select_rating(page, 5)
         assert await page.get_by_role('radio', name='5 stars', exact=True).is_checked()
         await (await open_note(page)).fill('Updated: pickup was easy.')
-        await region.get_by_role('checkbox').check()
+        await region.get_by_role('checkbox', name='Opt in for messages', exact=True).check()
+        await region.get_by_role('checkbox', name='Yes, you may text me', exact=True).check()
         await region.get_by_role('button', name='Save changes', exact=True).click()
         await region.get_by_role('status').filter(has_text=re.compile(r'^Your review has been updated\.$')).wait_for()
         await region.locator('article').get_by_text('Updated: pickup was easy.', exact=True).wait_for()
@@ -328,6 +335,7 @@ async def run():
         assert state['reviews'][0]['rating'] == 5
         assert len(state['marketing_subscriptions']) == 1, 'Only an explicit checked save grants marketing consent'
         assert state['writes'][-1]['marketingConsent'] is True
+        assert state['writes'][-1]['contactConsent'] is True
         assert state['session_calls'] >= 1
         await assert_private_phone(page, state)
         await page.screenshot(path=str(OUTPUT / 'avmeals-mobile-verified-review.png'), full_page=True)
@@ -401,11 +409,12 @@ async def run():
         # Review posting remains available even when marketing terms/program are unavailable.
         context, page, state = await mount(browser, data, sms_available=False)
         await select_rating(page, 3)
-        assert await reviews_region(page).get_by_role('checkbox').count() == 0
+        assert await reviews_region(page).get_by_role('checkbox', name='Opt in for messages').count() == 0
         await verify_phone(page, state)
         await reviews_region(page).get_by_role('button', name='Post review', exact=True).click()
         await reviews_region(page).get_by_text('3/5', exact=True).first.wait_for()
         assert state['writes'][0]['marketingConsent'] is False
+        assert state['writes'][0]['contactConsent'] is False
         assert not state['marketing_subscriptions']
         await assert_private_phone(page, state)
         print('PASS missing marketing setup does not block a verified review')

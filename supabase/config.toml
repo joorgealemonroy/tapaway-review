@@ -190,3 +190,6 @@ verify_jwt = false
 # Public review actions verify scoped OTP challenges/capabilities inside the handler.
 [functions.profile-review]
 verify_jwt = false
+
+[functions.profile-customer-message]
+verify_jwt = false

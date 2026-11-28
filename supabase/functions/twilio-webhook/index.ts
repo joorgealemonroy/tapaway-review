@@ -90,9 +90,8 @@ Deno.serve(async (req) => {
     }
 
 
-    if (!from || (!OPT_OUT_KEYWORDS.has(keyword) && params.get("OptOutType")?.toUpperCase() !== "STOP")) {
-      return twiml(200);
-    }
+    if (!/^\+[1-9]\d{7,14}$/.test(from) || !/^\+[1-9]\d{7,14}$/.test(to)) return twiml(200);
+    const isStop = OPT_OUT_KEYWORDS.has(keyword) || params.get("OptOutType")?.toUpperCase() === "STOP";
 
     const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
     const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -104,6 +103,23 @@ Deno.serve(async (req) => {
     const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
       auth: { persistSession: false },
     });
+
+    const sid = params.get("MessageSid") || "";
+    const delivery = params.get("MessageStatus");
+    if (delivery && delivery !== "received" && params.get("SmsStatus") !== "received" && /^SM[0-9a-fA-F]{32}$/.test(sid)) {
+      const receipt = await admin.rpc("update_profile_customer_delivery", {
+        p_sender_number: from, p_phone: to, p_sid: sid, p_status: delivery,
+      });
+      return twiml(receipt.error ? 503 : 200);
+    }
+    const event = isStop ? "stop" : (params.get("OptOutType")?.toUpperCase() === "START" || ["START", "UNSTOP"].includes(keyword)) ? "start"
+      : (params.get("OptOutType")?.toUpperCase() === "HELP" || ["HELP", "INFO"].includes(keyword)) ? "help" : "message";
+    const conversation = await admin.rpc("receive_profile_customer_message", {
+      p_sender_number: to, p_phone: from, p_sid: sid,
+      p_body: body || (Number(params.get("NumMedia")) > 0 ? "[Customer sent an attachment. Ask them to describe it in a text.]" : ""), p_event: event,
+    });
+    if (conversation.error) return twiml(503);
+    if (!isStop) return twiml(200);
 
     // Dedicated merchant senders revoke only that merchant's topic/location
     // permissions. The signed To number selects the merchant, never a caller ID
@@ -135,7 +151,7 @@ Deno.serve(async (req) => {
     if (legacyError) console.error("twilio-webhook legacy opt-out could not be recorded");
     return twiml(legacyError ? 503 : 200);
   } catch (err) {
-    console.error("twilio-webhook unexpected error", err);
+    console.error("twilio-webhook could not process request");
     return twiml(200);
   }
 });

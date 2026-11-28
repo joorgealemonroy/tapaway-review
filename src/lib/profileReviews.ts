@@ -43,6 +43,8 @@ export interface ReviewConfig {
   otpConsentVersion: number;
   otpConsentText: string;
   sms: ReviewSmsConfig | null;
+  contact?: { available: boolean; brandName: string; consentVersion: number; consentText: string;
+    smsAvailable: boolean; senderNumber: string | null; termsUrl: string; privacyUrl: string } | null;
 }
 
 export interface ReviewCodeResponse {
@@ -59,6 +61,7 @@ export interface ReviewSession {
   expiresAt: string;
   maskedPhone: string;
   review: PublicProfileReview | null;
+  contactConsent?: boolean;
 }
 
 export type ReviewSmsStatus = "not_requested" | "subscribed" | "already_subscribed" | "unavailable" | "suppressed" | "consent_changed";
@@ -67,6 +70,7 @@ export interface ReviewSaveResponse {
   success: true;
   review: PublicProfileReview;
   smsStatus: ReviewSmsStatus;
+  contactStatus?: "not_requested" | "allowed" | "off" | "suppressed" | "unavailable";
 }
 
 /** Review blocks are lifted above links in both public and preview renderers. */

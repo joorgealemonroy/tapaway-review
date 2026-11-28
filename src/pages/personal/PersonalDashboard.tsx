@@ -1298,7 +1298,7 @@ const PersonalDashboard = () => {
 
         {profile.plan_type === "personal_hosted" && !isAdminView && <div className="mb-6"><PersonalHubGuide key={profile.id} profileId={profile.id} username={profile.username} onGoToTab={tab=>{setActiveTab(tab);window.scrollTo({top:0,behavior:"smooth"});}}/></div>}
         <div className="mb-6"><CustomerGuide activeTab={activeTab} onNavigate={tab => { setActiveTab(tab); window.scrollTo({ top: 0, behavior: "smooth" }); }} /></div>
-        {hasManagedLocations && activeTab === "overview" && <div className="mb-5 rounded-xl border bg-card p-4 space-y-3"><div><h2 className="font-semibold">{hasPickupLocations ? "One hub, two pickup locations" : "One dashboard for every location"}</h2><p className="mt-1 text-sm text-muted-foreground">{hasPickupLocations ? "Update your hub, edit pickup details, and prepare text updates here." : "Update your main hub, manage fridge links, and prepare text alerts here."}</p></div><div className="flex flex-wrap gap-2"><Button onClick={() => setActiveTab("locations")}><MapPin className="mr-2 h-4 w-4" />{hasPickupLocations ? "Edit pickup locations" : "Manage locations"}</Button><Button variant="outline" onClick={() => setActiveTab("sms")}><MessageSquare className="mr-2 h-4 w-4" />Text updates</Button></div></div>}
+        {hasManagedLocations && activeTab === "overview" && <div className="mb-5 rounded-xl border bg-card p-4 space-y-3"><div><h2 className="font-semibold">{hasPickupLocations ? "One hub, two pickup locations" : "One dashboard for every location"}</h2><p className="mt-1 text-sm text-muted-foreground">{hasPickupLocations ? "Update your hub, edit pickup details, and prepare text updates here." : "Update your main hub, manage fridge links, and prepare text alerts here."}</p></div><div className="flex flex-wrap gap-2"><Button onClick={() => setActiveTab("locations")}><MapPin className="mr-2 h-4 w-4" />{hasPickupLocations ? "Edit pickup locations" : "Manage locations"}</Button><Button variant="outline" onClick={() => setActiveTab("sms")}><MessageSquare className="mr-2 h-4 w-4" />{hasPickupLocations ? "Customer messages" : "Text updates"}</Button></div></div>}
         {/* Tabs */}
         <Tabs value={activeTab} onValueChange={(tab) => { setActiveTab(tab); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="space-y-6">
           <TabsList className={"hidden md:flex flex-wrap w-full h-auto gap-1 p-2"}>
@@ -1339,7 +1339,7 @@ const PersonalDashboard = () => {
             </TabsTrigger>
             <TabsTrigger value="sms" className="flex items-center gap-2">
               <MessageSquare className="h-4 w-4" />
-              <span className="hidden sm:inline">SMS</span>
+              <span className="hidden sm:inline">{hasPickupLocations ? "Messages" : "SMS"}</span>
             </TabsTrigger>
             <TabsTrigger value="analytics" className="flex items-center gap-2">
               <BarChart3 className="h-4 w-4" />
