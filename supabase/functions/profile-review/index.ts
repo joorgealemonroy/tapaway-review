@@ -92,7 +92,7 @@ serve(async req => {
       });
       const receipt = await response.json().catch(() => null);
       if (!response.ok || typeof receipt?.sid !== "string" || !/^SM[a-zA-Z0-9]+$/.test(receipt.sid)) {
-        if (Number(receipt?.code) === 21610) await db.rpc("suppress_profile_review_otp", { p_phone: phone });
+        if (Number(receipt?.code) === 21610) await db.rpc("set_profile_platform_sms_stop", { p_phone: phone, p_stop: true });
         return failure("VERIFICATION_UNAVAILABLE", "We couldn’t send your code. Please try again later.", 503);
       }
       const sent = await db.rpc("mark_profile_review_code_sent", { p_profile_id: profileId, p_challenge_id: challengeId });

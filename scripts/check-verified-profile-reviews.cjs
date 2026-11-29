@@ -49,7 +49,7 @@ const pass = async (name, work) => { await work(); console.log('PASS ' + name); 
       profile_hub_customer_action: ['p_profile_id','p_token_hash','p_action','p_body','p_request_id','p_notify','p_consent_version','p_user_agent'],
       create_profile_review_challenge: ['p_profile_id','p_phone','p_challenge_id','p_code_hash','p_otp_consent','p_otp_consent_version','p_user_agent'],
       mark_profile_review_code_sent: ['p_profile_id','p_challenge_id'],
-      profile_review_otp_allowed: ['p_phone'], suppress_profile_review_otp: ['p_phone'],
+      profile_review_otp_allowed: ['p_phone'], suppress_profile_review_otp: ['p_phone'], set_profile_platform_sms_stop: ['p_phone','p_stop'],
       verify_profile_review_challenge: ['p_profile_id','p_challenge_id','p_code_hash','p_verification_id','p_token_hash'],
       get_profile_review_session: ['p_profile_id','p_token_hash'],
       save_verified_profile_review_with_contact: ['p_profile_id','p_token_hash','p_rating','p_comment','p_submission_id','p_request_hash','p_marketing_consent','p_consent_version','p_user_agent','p_contact_consent','p_contact_version'],
