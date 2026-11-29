@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.7";
 import { admin, userFromRequest } from "../_shared/paymentFirst.ts";
 import { accessCors, accessJson, readAccessBody } from "../_shared/accountAccess.ts";
 import { takeQuota } from "../_shared/storefrontRateLimit.ts";
+import { deliverProfileHubNotification } from "../_shared/hubNotification.ts";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const failure = (error: string, status = 400) => accessJson({ error }, status);
 serve(async req => {
@@ -17,7 +18,6 @@ serve(async req => {
     if (![body.profileId, body.threadId, body.requestId].every(value => typeof value === "string" && UUID.test(value))
       || typeof body.message !== "string" || !body.message.trim() || Array.from(body.message.trim()).length > 600) return failure("Enter a message of 1 to 600 characters.");
     if (await takeQuota(req, "customer-reply-user", 250, user.id) < 0) return failure("Please wait before sending more messages.", 429);
-    if (!Deno.env.get("LOVABLE_API_KEY") || !Deno.env.get("TWILIO_API_KEY") || !Deno.env.get("TWILIO_AUTH_TOKEN")) return failure("Business texting setup is pending.", 503);
     const scoped = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
       global: { headers: { Authorization: req.headers.get("Authorization")! } }, auth: { persistSession: false },
     });
@@ -31,6 +31,14 @@ serve(async req => {
     }
     const value = reservation.data;
     if (!value?.id) return failure("Your message could not be prepared.", 503);
+    if (value.channel === "hub") {
+      const notificationStatus = value.created ? await deliverProfileHubNotification(db, value.id) : value.notificationStatus || "unconfirmed";
+      return accessJson({ success: true, channel: "hub", id: value.id, status: "sent", notificationStatus, duplicate: !value.created });
+    }
+    if (!Deno.env.get("LOVABLE_API_KEY") || !Deno.env.get("TWILIO_API_KEY") || !Deno.env.get("TWILIO_AUTH_TOKEN")) {
+      if (value.created) await db.from("profile_customer_messages").update({ status: "failed" }).eq("id", value.id).eq("status", "pending");
+      return failure("Business texting setup is pending.", 503);
+    }
     if (!value.created) return accessJson({ success: true, id: value.id, status: value.status, duplicate: true });
     reservedId = value.id;
     const allowed = await db.rpc("profile_customer_send_allowed", { p_message_id: value.id, p_sender_number: value.from });

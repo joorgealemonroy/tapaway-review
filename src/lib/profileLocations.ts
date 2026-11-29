@@ -69,6 +69,7 @@ export interface ProfileSmsProgram {
   terms_url: string | null;
   privacy_url: string | null;
   sender_ready: boolean;
+  channel?: "sms" | "hub";
   sender_status: "pending" | "ready" | "paused";
 }
 

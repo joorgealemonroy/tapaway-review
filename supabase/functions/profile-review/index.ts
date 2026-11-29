@@ -22,7 +22,7 @@ function otpSender() {
   // Dedicated merchant senders must never be used as a fallback for verification.
   const from = Deno.env.get("TWILIO_FROM_NUMBER") || "";
   return Deno.env.get("REVIEW_OTP_ENABLED") === "true" && /^\+[1-9]\d{7,14}$/.test(from)
-    && Deno.env.get("LOVABLE_API_KEY") && Deno.env.get("TWILIO_API_KEY") ? from : null;
+    && Deno.env.get("LOVABLE_API_KEY") && Deno.env.get("TWILIO_API_KEY") && Deno.env.get("TWILIO_AUTH_TOKEN") ? from : null;
 }
 
 async function keyedHash(value: string) {
@@ -49,7 +49,7 @@ serve(async req => {
   let body: Record<string, unknown>;
   try { body = await readAccessBody(req); } catch { return failure("INVALID_REQUEST", "Please check your details and try again.", 400); }
   const profileId = typeof body.profileId === "string" && UUID.test(body.profileId) ? body.profileId : "";
-  if (!profileId || !["config", "request_code", "verify_code", "session", "save"].includes(String(body.action))) return failure("INVALID_REQUEST", "This review request is invalid.", 400);
+  if (!profileId || !["config", "request_code", "verify_code", "session", "save", "conversation", "send_message", "message_preferences", "close_conversation"].includes(String(body.action))) return failure("INVALID_REQUEST", "This review request is invalid.", 400);
   const db = admin();
   try {
     if (body.action === "config") {
@@ -65,7 +65,7 @@ serve(async req => {
 
     if (body.action === "request_code") {
       const phone = normalizeReviewPhone(body.phone);
-      if (!phone || body.otpConsent !== true || body.otpConsentVersion !== 1) return failure("INVALID_REQUEST", "Enter your phone number and review the verification notice.", 400);
+      if (!phone || body.otpConsent !== true || ![1, 2].includes(Number(body.otpConsentVersion))) return failure("INVALID_REQUEST", "Enter your phone number and review the verification notice.", 400);
       const from = otpSender();
       if (!from) return failure("VERIFICATION_UNAVAILABLE", "Phone verification is being prepared. Please try again later.", 503);
       const hour = Math.floor(Date.now() / 3600000);
@@ -77,7 +77,7 @@ serve(async req => {
       const codeHash = await keyedHash(`review-code:${profileId}:${challengeId}:${code}`);
       const { error } = await db.rpc("create_profile_review_challenge", {
         p_profile_id: profileId, p_phone: phone, p_challenge_id: challengeId, p_code_hash: codeHash,
-        p_otp_consent: true, p_otp_consent_version: 1, p_user_agent: userAgent(req),
+        p_otp_consent: true, p_otp_consent_version: body.otpConsentVersion, p_user_agent: userAgent(req),
       });
       if (error) return databaseFailure(error);
       // A signed STOP can arrive after code creation. Recheck before the provider call.
@@ -87,12 +87,12 @@ serve(async req => {
         method: "POST", signal: AbortSignal.timeout(10000),
         headers: { Authorization: `Bearer ${Deno.env.get("LOVABLE_API_KEY")}`, "X-Connection-Api-Key": Deno.env.get("TWILIO_API_KEY")!, "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ From: from, To: phone,
-          Body: `TapAway: Your review verification code is ${code}. Expires in 10 minutes. Do not share it. Reply STOP to unsubscribe. Help: tap@tapaway.co`,
+          Body: `TapAway: Your verification code is ${code}. Expires in 10 minutes. Do not share it. Reply STOP to unsubscribe. Help: tap@tapaway.co`,
         }),
       });
       const receipt = await response.json().catch(() => null);
       if (!response.ok || typeof receipt?.sid !== "string" || !/^SM[a-zA-Z0-9]+$/.test(receipt.sid)) {
-        if (Number(receipt?.code) === 21610) await db.rpc("suppress_profile_review_otp", { p_phone: phone });
+        if (Number(receipt?.code) === 21610) await db.rpc("set_profile_platform_sms_stop", { p_phone: phone, p_stop: true });
         return failure("VERIFICATION_UNAVAILABLE", "We couldn’t send your code. Please try again later.", 503);
       }
       const sent = await db.rpc("mark_profile_review_code_sent", { p_profile_id: profileId, p_challenge_id: challengeId });
@@ -129,20 +129,33 @@ serve(async req => {
       return accessJson({ success: true, ...data });
     }
 
+    if (["conversation", "send_message", "message_preferences", "close_conversation"].includes(String(body.action))) {
+      if (body.action !== "conversation" && (typeof body.requestId !== "string" || !UUID.test(body.requestId))) return failure("INVALID_REQUEST", "Please refresh the conversation.", 400);
+      if (["send_message", "message_preferences"].includes(String(body.action)) && (typeof body.notificationConsent !== "boolean" || body.notificationVersion !== 2)) return failure("INVALID_REQUEST", "Please check your reply alert preference.", 400);
+      if (body.action === "send_message" && (typeof body.message !== "string" || !body.message.trim() || Array.from(body.message.trim()).length > 600)) return failure("INVALID_REQUEST", "Enter a message of 1 to 600 characters.", 400);
+      const { data, error } = await db.rpc("profile_hub_customer_action", { p_profile_id: profileId, p_token_hash: tokenHash,
+        p_action: body.action, p_body: typeof body.message === "string" ? body.message.trim() : null,
+        p_request_id: typeof body.requestId === "string" ? body.requestId : null,
+        p_notify: typeof body.notificationConsent === "boolean" ? body.notificationConsent : null,
+        p_consent_version: body.notificationVersion === 2 ? 2 : null, p_user_agent: userAgent(req) });
+      if (error) return databaseFailure(error);
+      return data?.success ? accessJson(data) : failure("SAVE_UNAVAILABLE", "Your conversation couldn’t load. Please try again.", 503);
+    }
+
     const comment = body.comment == null ? null : typeof body.comment === "string" ? body.comment.trim() : undefined;
     if (!Number.isInteger(body.rating) || Number(body.rating) < 1 || Number(body.rating) > 5 || comment === undefined || (comment !== null && Array.from(comment).length > 600)
       || typeof body.submissionId !== "string" || !UUID.test(body.submissionId)
       || (body.marketingConsent !== true && body.marketingConsent !== false)) return failure("INVALID_REQUEST", "Choose 1 to 5 stars and keep feedback to 600 characters.", 400);
     const consentVersion = Number.isInteger(body.consentVersion) && Number(body.consentVersion) > 0 ? Number(body.consentVersion) : null;
     if (body.contactConsent !== undefined && typeof body.contactConsent !== "boolean") return failure("INVALID_REQUEST", "Please check your contact preference.", 400);
-    if (body.contactConsent === true && body.contactVersion !== 1) return failure("INVALID_REQUEST", "Refresh the review form before trying again.", 400);
+    if (body.contactConsent === true && ![1, 2].includes(Number(body.contactVersion))) return failure("INVALID_REQUEST", "Refresh the review form before trying again.", 400);
     const contactConsent = typeof body.contactConsent === "boolean" ? body.contactConsent : null;
     const requestHash = await hashValue(JSON.stringify([profileId, body.rating, comment || null, body.marketingConsent, consentVersion, contactConsent, body.contactVersion ?? null]));
     const { data, error } = await db.rpc("save_verified_profile_review_with_contact", {
       p_profile_id: profileId, p_token_hash: tokenHash, p_rating: body.rating, p_comment: comment || null,
       p_submission_id: body.submissionId, p_request_hash: requestHash,
       p_marketing_consent: body.marketingConsent === true, p_consent_version: consentVersion, p_user_agent: userAgent(req),
-      p_contact_consent: contactConsent, p_contact_version: body.contactVersion === 1 ? 1 : null,
+      p_contact_consent: contactConsent, p_contact_version: body.contactVersion === 1 || body.contactVersion === 2 ? body.contactVersion : null,
     });
     if (error) return databaseFailure(error);
     if (!data?.review) return failure("SAVE_UNAVAILABLE", "We couldn’t confirm your review. Please try again.", 503);

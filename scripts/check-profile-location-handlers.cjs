@@ -95,8 +95,14 @@ async function sender(status='ready') {
    const h=await load('supabase/functions/twilio-webhook/index.ts',s);const params=new URLSearchParams({From:'+16615550123',To:'+12025550180',Body:'STOP'});
    const signed=webhookUrl+[...params.keys()].sort().map(k=>k+params.get(k)).join('');const sig=createHmac('sha1','fixture-secret').update(signed).digest('base64');
    const r=await h(new Request(webhookUrl,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','x-twilio-signature':sig},body:params.toString()}));
-   assert.equal(r.status,200);assert.deepEqual(calls.map(c=>c.name),['receive_profile_customer_message','revoke_profile_location_sms','suppress_profile_review_otp','revoke_legacy_shared_sms']);assert.equal(calls[2].args.p_phone,'+16615550123');assert.equal(calls[3].args.p_phone,'+16615550123');
+   assert.equal(r.status,200);assert.deepEqual(calls.map(c=>c.name),['set_profile_platform_sms_stop','receive_profile_customer_message','revoke_profile_location_sms','suppress_profile_review_otp','revoke_legacy_shared_sms']);assert.equal(calls[0].args.p_stop,true);assert.equal(calls[3].args.p_phone,'+16615550123');assert.equal(calls[4].args.p_phone,'+16615550123');
   }
+ });
+ await pass('Explicitly registered platform updates use TapAway while unverified registrations remain blocked',async()=>{
+  const {s,send}=await sender('pending');const program=s.db.rows('profile_sms_programs')[0];program.inbox_channel='hub';program.sender_number=null;
+  assert.equal((await send()).status,409);assert.equal(s.provider.length,0);
+  Object.assign(s.env,{TAPAWAY_PROFILE_UPDATES_ENABLED:'true',TWILIO_AUTH_TOKEN:'fixture-signing'});Object.assign(program,{platform_sms_status:'ready',platform_registration_reference:'fixture-platform-coverage',platform_sms_verified_at:'2026-11-28'});
+  const result=await send({campaign_type:'offers',location_id:null});assert.equal(result.status,200);assert.equal(s.provider.length,2);assert.ok(s.provider.every(p=>p.get('From')===s.env.TWILIO_FROM_NUMBER));assert.match(s.provider[0].get('Body'),/^TapAway • AV Meal Prep:/);
  });
  console.log(`${checks} managed location handler checks passed. No external traffic.`);
 })().catch(error=>{console.error(error);process.exitCode=1;});

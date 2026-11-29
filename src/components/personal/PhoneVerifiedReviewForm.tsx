@@ -1,3 +1,4 @@
+import HubConversation from "./HubConversation";
 import { useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, ChevronDown, Loader2, ShieldCheck, Star, MessageSquare, Check } from "lucide-react";
@@ -16,17 +17,19 @@ const inputClass = "w-full rounded-xl border border-gray-300 bg-white px-3 py-2.
 /** Phone verification identifies the review editor, independently of optional offers. */
 export function PhoneVerifiedReviewForm({ profileId, accentColor, isPreview = false, onSaved }: Props) {
   const id = useId();
+  const [messageMode, setMessageMode] = useState(() => new URLSearchParams(window.location.search).get("messages") === "1");
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState("");
   const [noteExpanded, setNoteExpanded] = useState(false);
   const [offersExpanded, setOffersExpanded] = useState(false);
   const [contactExpanded, setContactExpanded] = useState(false);
   const [contactConsent, setContactConsent] = useState(false);
+  const [replyAlerts, setReplyAlerts] = useState(false);
   const [contactStatus, setContactStatus] = useState<string>("not_requested");
   const contactTouched = useRef(false);
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
-  const [step, setStep] = useState<Step>("compose");
+  const [step, setStep] = useState<Step>(() => new URLSearchParams(window.location.search).get("messages") === "1" ? "phone" : "compose");
   const [editIntent, setEditIntent] = useState(false);
   const [challenge, setChallenge] = useState<ReviewCodeResponse | null>(null);
   const [session, setSession] = useState<VerifiedSession | null>(null);
@@ -55,7 +58,8 @@ export function PhoneVerifiedReviewForm({ profileId, accentColor, isPreview = fa
   const config = configQuery.data;
   const sms = config?.sms;
   const contact = config?.contact;
-  const contactAvailable = contact?.available === true && contact.consentVersion === 1 && !!contact.consentText;
+  const hubChat = contact?.channel === "hub";
+  const contactAvailable = contact?.available === true && (hubChat ? contact.consentVersion === 2 : contact.consentVersion === 1) && !!contact.consentText;
   const businessSmsNumber = contact?.smsAvailable && /^\+[1-9]\d{7,14}$/.test(contact.senderNumber || "") ? contact.senderNumber : null;
   const termsUrl = getSafeExternalUrl(sms?.termsUrl);
   const privacyUrl = getSafeExternalUrl(sms?.privacyUrl);
@@ -64,7 +68,7 @@ export function PhoneVerifiedReviewForm({ profileId, accentColor, isPreview = fa
   const canVerify = config?.enabled === true && config.phoneVerification === true && config.verificationAvailable === true
     && config.otpConsentVersion > 0 && typeof config.otpConsentText === "string" && config.otpConsentText.trim().length > 0;
   const resendWait = Math.max(0, Math.ceil((resendAt - clock) / 1000));
-  const showDraft = step === "compose" || step === "verified";
+  const showDraft = !messageMode && (step === "compose" || step === "verified");
 
   useEffect(() => {
     if (!resendAt) return;
@@ -171,6 +175,7 @@ export function PhoneVerifiedReviewForm({ profileId, accentColor, isPreview = fa
       }
       setSavedMessage(session.review ? "Your review has been updated." : "Thanks for your review!");
       setSession({ ...session, review: value.review, contactConsent: value.contactStatus === "allowed" });
+      setReplyAlerts(value.replyAlerts === true);
       setContactStatus(value.contactStatus || "not_requested"); setRating(value.review.rating); setComment(value.review.comment || "");
       setSmsStatus(value.smsStatus); setMarketingConsent(false); setOffersExpanded(false); setStep("saved");
       setRefreshError(!(await onSaved()));
@@ -199,9 +204,14 @@ export function PhoneVerifiedReviewForm({ profileId, accentColor, isPreview = fa
     preserveDraftOnVerify.current = false;
   };
 
+  const openMessages = () => {
+    if (isPreview || busy || restoring) return;
+    setMessageMode(true); setError(null); setNotice(null); setStep(session ? "verified" : challenge ? "code" : "phone");
+  };
+  const backToReview = () => { setMessageMode(false); setStep(session?.review ? "saved" : "compose"); setError(null); };
   const continueReview = () => {
     if (isPreview || busy || restoring || rating < 1 || characterCount > COMMENT_LIMIT) return;
-    setError(null); setNotice(null);
+    setMessageMode(false); setError(null); setNotice(null);
     setStep(session ? "verified" : challenge ? "code" : "phone");
   };
   const editDraft = () => {
@@ -215,17 +225,17 @@ export function PhoneVerifiedReviewForm({ profileId, accentColor, isPreview = fa
       onClick={() => setMarketingConsent(value => !value)} disabled={isPreview || busy} className={preferenceButton(marketingConsent)}>
       <span>Opt in for messages</span><span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${marketingConsent ? "border-emerald-700 bg-emerald-700 text-white" : "border-gray-400"}`}>{marketingConsent && <Check className="h-4 w-4" aria-hidden="true" />}</span>
     </button>
-    <p id={`${id}-offers-summary`} className="text-xs leading-relaxed text-gray-600">Optional recurring updates & offers from {sms.brandName}.</p>
+    <p id={`${id}-offers-summary`} className="text-xs leading-relaxed text-gray-600">Optional recurring updates & offers from {sms.brandName}{hubChat ? " via TapAway" : ""}.</p>
     <button type="button" onClick={() => setOffersExpanded(value => !value)} disabled={isPreview || busy} aria-expanded={offersExpanded} aria-controls={`${id}-offers-panel`} aria-label={offersExpanded ? "Show less about messages" : "Show more about messages"} className="inline-flex min-h-9 items-center gap-1 text-xs font-semibold text-gray-600 underline underline-offset-2">{offersExpanded ? "Show less" : "Show more"}<ChevronDown className={`h-3.5 w-3.5 ${offersExpanded ? "rotate-180" : ""}`} aria-hidden="true" /></button>
     {offersExpanded && <div id={`${id}-offers-panel`} className="rounded-xl bg-gray-50 p-3 text-xs leading-relaxed text-gray-600"><p>{sms.consentText}</p><p className="mt-1"><a href={termsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center font-medium underline">Terms</a>{" · "}<a href={privacyUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center font-medium underline">Privacy</a></p></div>}
   </div>;
   const followUp = contactAvailable && <div className="space-y-1.5">
-    <p className="text-sm font-semibold text-gray-900">May we text you about this review if needed?</p>
+    <p className="text-sm font-semibold text-gray-900">{hubChat ? "May we contact you about this review if needed?" : "May we text you about this review if needed?"}</p>
     <button type="button" role="checkbox" aria-checked={contactConsent} aria-describedby={`${id}-contact-summary`} disabled={isPreview || busy}
       onClick={() => { contactTouched.current = true; setContactConsent(value => !value); }} className={preferenceButton(contactConsent)}>
-      <span>Yes, you may text me</span><span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${contactConsent ? "border-emerald-700 bg-emerald-700 text-white" : "border-gray-400"}`}>{contactConsent && <Check className="h-4 w-4" aria-hidden="true" />}</span>
+      <span>{hubChat ? "Yes, you may contact me" : "Yes, you may text me"}</span><span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${contactConsent ? "border-emerald-700 bg-emerald-700 text-white" : "border-gray-400"}`}>{contactConsent && <Check className="h-4 w-4" aria-hidden="true" />}</span>
     </button>
-    <p id={`${id}-contact-summary`} className="text-xs leading-relaxed text-gray-600">{contact.brandName} · Review follow-up only. No offers.</p>
+    <p id={`${id}-contact-summary`} className="text-xs leading-relaxed text-gray-600">{hubChat ? "Private replies in this hub, with a TapAway text when they respond. No offers." : `${contact.brandName} · Review follow-up only. No offers.`}</p>
     <button type="button" onClick={() => setContactExpanded(value => !value)} aria-expanded={contactExpanded} aria-controls={`${id}-contact-panel`} aria-label={contactExpanded ? "Show less about review contact" : "Show more about review contact"} className="min-h-9 text-xs font-semibold text-gray-600 underline underline-offset-2">{contactExpanded ? "Show less" : "Show more"}</button>
     {contactExpanded && <div id={`${id}-contact-panel`} className="rounded-xl bg-gray-50 p-3 text-xs leading-relaxed text-gray-600"><p>{contact.consentText}</p><p className="mt-1"><a href={getSafeExternalUrl(contact.termsUrl) || "/terms"} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center underline">Terms</a>{" · "}<a href={getSafeExternalUrl(contact.privacyUrl) || "/privacy"} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center underline">Privacy</a></p></div>}
   </div>;
@@ -237,20 +247,20 @@ export function PhoneVerifiedReviewForm({ profileId, accentColor, isPreview = fa
   </div>;
 
   if (config?.enabled === false) return null;
-  return <div className="mt-4">
+  return <div className="mt-4" id="hub-private-conversation">
     {restoring && <p className="mb-3 flex items-center gap-2 text-xs text-gray-500" role="status"><Loader2 className="h-3.5 w-3.5 animate-spin" />Checking your saved review…</p>}
     {session && <div className="mb-3 flex flex-wrap items-center justify-between gap-1">
       <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800"><ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />Phone verified</span>
       <button type="button" disabled={busy || isPreview} onClick={changeNumber} className="min-h-9 text-xs text-gray-500 underline underline-offset-2">Use a different number</button>
     </div>}
 
-    {step === "saved" && session?.review ? <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">
+    {hubChat && messageMode && session ? <HubConversation key={session.token} profileId={profileId} token={session.token} onBack={backToReview} onExpired={() => failed(new ReviewRequestError("Please verify your phone again.", "SESSION_EXPIRED"))} /> : step === "saved" && session?.review && !messageMode ? <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">
       <p className="flex items-center gap-2 font-semibold" role="status"><CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />{savedMessage || "Your review"}</p>
       <p className="mt-1"><span className="font-semibold">{session.review.rating}/5</span>{session.review.comment ? ` · ${session.review.comment}` : " · Rating only"}</p>
       {(smsStatus === "subscribed" || smsStatus === "already_subscribed") && <p className="mt-2 text-xs">Your messages and offers preference is saved.</p>}
       {smsStatus === "suppressed" && <p className="mt-2 text-xs">Your review is saved. Messages and offers remain off because this number previously opted out.</p>}
       {["unavailable", "consent_changed"].includes(smsStatus) && <p className="mt-2 text-xs">Your review is saved. Messages and offers weren’t enabled; you can try that option again later.</p>}
-      {contactStatus === "allowed" && <p className="mt-2 text-xs">You’ve allowed private texts about this review.</p>}
+      {contactStatus === "allowed" && <p className="mt-2 text-xs">{hubChat ? (replyAlerts ? "You’ve allowed private replies in this hub and TapAway reply alerts." : "You’ve allowed private replies in this hub. Text alerts are off.") : "You’ve allowed private texts about this review."}</p>}
       {contactStatus === "suppressed" && <p className="mt-2 text-xs">Review follow-up remains off because this number opted out.</p>}
       {contactStatus === "unavailable" && <p className="mt-2 text-xs">Your review is saved. Contact permission could not be saved; please try editing your review.</p>}
       <button type="button" onClick={editReview} disabled={busy || isPreview} className="mt-2 min-h-11 font-semibold underline underline-offset-4">Edit my review</button>
@@ -284,25 +294,25 @@ export function PhoneVerifiedReviewForm({ profileId, accentColor, isPreview = fa
         </div>}
       </fieldset>}
 
-      {step === "compose" && rating > 0 && <div className="mt-3">
+      {!messageMode && step === "compose" && rating > 0 && <div className="mt-3">
         <button type="button" onClick={continueReview} disabled={isPreview || busy || restoring || characterCount > COMMENT_LIMIT}
           className="flex min-h-11 w-full items-center justify-center rounded-xl px-4 py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60" style={buttonStyle}>Continue</button>
         <p className="mt-1.5 text-center text-xs text-gray-500">{session ? "Review your details before posting." : "Verify your phone next. Your review will be public."}</p>
       </div>}
 
-      {!showDraft && rating > 0 && <div className="flex items-start justify-between gap-3 rounded-xl bg-gray-50 px-3 py-2">
+      {!messageMode && !showDraft && rating > 0 && <div className="flex items-start justify-between gap-3 rounded-xl bg-gray-50 px-3 py-2">
         <div className="min-w-0 text-sm text-gray-700"><span className="font-semibold">{rating}/5</span><span className="text-xs text-gray-500"> · Your rating</span>{comment.trim() && <p className="mt-0.5 line-clamp-2 break-words text-xs text-gray-600">{comment}</p>}</div>
         <button type="button" onClick={editDraft} disabled={isPreview || busy} aria-label="Edit rating or note" className="-my-1 flex min-h-9 shrink-0 items-center text-xs font-medium text-gray-600 underline underline-offset-2">Edit</button>
       </div>}
 
-      {step !== "compose" && (rating > 0 || editIntent) && <div className="mt-3 space-y-3">
+      {(step !== "compose" || messageMode) && (rating > 0 || editIntent || messageMode) && <div className="mt-3 space-y-3">
         {!config && <p className="text-xs text-gray-500" role="status">{configQuery.isPending ? "Preparing phone verification…" : "Phone verification couldn’t load."}{configQuery.isError && <button type="button" className="ml-1 min-h-9 font-semibold underline" onClick={() => void configQuery.refetch()}>Try again</button>}</p>}
 
         {!session && step === "phone" && <form onSubmit={event => void sendCode(event)} className="space-y-3">
-          <div><label htmlFor={`${id}-phone`} className="mb-1.5 block text-sm font-semibold">Mobile number</label><input id={`${id}-phone`} type="tel" inputMode="tel" autoComplete="tel" maxLength={30} value={phone} onChange={event => setPhone(event.target.value)} placeholder="(555) 123-4567" disabled={isPreview || busy || restoring} className={inputClass} aria-describedby={`${id}-phone-note`} /><p id={`${id}-phone-note`} className="mt-1 text-xs text-gray-500">Verify to post and edit later. Your number stays private.</p></div>
-          {followUp}
-          {offers}
-          {consentFooter}
+          <div><label htmlFor={`${id}-phone`} className="mb-1.5 block text-sm font-semibold">Mobile number</label><input id={`${id}-phone`} type="tel" inputMode="tel" autoComplete="tel" maxLength={30} value={phone} onChange={event => setPhone(event.target.value)} placeholder="(555) 123-4567" disabled={isPreview || busy || restoring} className={inputClass} aria-describedby={`${id}-phone-note`} /><p id={`${id}-phone-note`} className="mt-1 text-xs text-gray-500">{messageMode ? "Verify to open your private conversation. Your number is never public." : "Verify to post and edit later. Your number stays private."}</p></div>
+          {!messageMode && followUp}
+          {!messageMode && offers}
+          {!messageMode && consentFooter}
           {verificationDisclosure}
           <button type="submit" disabled={isPreview || busy || restoring || !canVerify || !normalizeReviewPhone(phone) || resendWait > 0} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60" style={buttonStyle}>{busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{busy ? "Sending code…" : "Send code"}</button>
           {config && !canVerify && <p className="text-xs text-gray-500" role="status">Text verification is currently unavailable.</p>}
@@ -314,20 +324,20 @@ export function PhoneVerifiedReviewForm({ profileId, accentColor, isPreview = fa
           <div className="flex flex-wrap items-center justify-between gap-2"><button type="button" onClick={() => void sendCode()} disabled={isPreview || busy || resendWait > 0} className="min-h-11 text-xs font-medium text-gray-600 underline underline-offset-2 disabled:no-underline disabled:opacity-60">{resendWait > 0 ? `Resend code in ${resendWait}s` : "Resend code"}</button><button type="button" onClick={changeNumber} disabled={isPreview || busy} className="min-h-11 text-xs font-medium text-gray-600 underline underline-offset-2">Change number</button></div>
         </form>}
 
-        {session && <form onSubmit={event => void saveReview(event)} className="space-y-3">
-          {followUp}
-          {offers}
-          {consentFooter}
+        {session && !messageMode && <form onSubmit={event => void saveReview(event)} className="space-y-3">
+          {!messageMode && followUp}
+          {!messageMode && offers}
+          {!messageMode && consentFooter}
           <button type="submit" disabled={isPreview || busy || rating < 1 || characterCount > COMMENT_LIMIT || config?.enabled !== true} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60" style={buttonStyle}>{busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{busy ? "Saving review…" : session.review ? "Save changes" : "Post review"}</button>
           <p className="text-center text-xs text-gray-500">Your review will be public.</p>
         </form>}
       </div>}
       {notice && <p className="mt-3 text-xs text-gray-600" role="status">{notice}</p>}
       {error && <p className="mt-3 text-sm text-red-700" role="alert">{error}</p>}
-      {!session && !editIntent && step === "compose" && rating === 0 && <button type="button" onClick={editReview} disabled={isPreview || busy || restoring} className="mt-2 min-h-11 text-xs font-medium text-gray-600 underline underline-offset-2">Edit my review</button>}
+      {!messageMode && !session && !editIntent && step === "compose" && rating === 0 && <button type="button" onClick={editReview} disabled={isPreview || busy || restoring} className="mt-2 min-h-11 text-xs font-medium text-gray-600 underline underline-offset-2">Edit my review</button>}
     </>}
     {contactAvailable && <div className="mt-4 border-t border-gray-100 pt-3">
-      {businessSmsNumber && !isPreview ? <a href={`sms:${businessSmsNumber}`} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-900"><MessageSquare className="h-4 w-4" aria-hidden="true" />Ask a question by text</a>
+      {hubChat ? <button type="button" onClick={messageMode ? backToReview : openMessages} disabled={isPreview || busy || restoring} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-900 disabled:opacity-60"><MessageSquare className="h-4 w-4" aria-hidden="true" />{messageMode ? "Back to reviews" : "Ask a question / My messages"}</button> : businessSmsNumber && !isPreview ? <a href={`sms:${businessSmsNumber}`} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-900"><MessageSquare className="h-4 w-4" aria-hidden="true" />Ask a question by text</a>
         : <p className="text-center text-xs text-gray-500">Questions? Business texting will be available here soon.</p>}
     </div>}
   </div>;

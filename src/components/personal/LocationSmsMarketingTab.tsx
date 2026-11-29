@@ -76,11 +76,12 @@ function LocationSmsCampaigns({ profileId, username, businessName, pickupMode = 
   const audienceCount = dashboard && !error ? (campaignType === "offers" ? dashboard.audience.offers ?? 0 : campaignType === "ordering" ? dashboard.audience.ordering
     : dashboard.locations.find(location => location.id === locationId)?.subscriber_count ?? 0) : null;
   const brand = dashboard?.program.brand_name || businessName || "Your business";
+  const platformProgram = dashboard?.program.channel === "hub";
   const senderReady = !error && dashboard?.program.sender_ready === true;
   const offersSupported = typeof dashboard?.audience.offers === "number";
   const targetReady = campaignType === "offers" ? offersSupported : campaignType === "ordering" || !!selected && !selected.is_placeholder && selected.is_active;
   const canSend = senderReady && targetReady && audienceCount > 0 && message.trim().length > 0 && message.length <= MAX_LEN && !sending && !loading && !error;
-  const previewText = `${brand}: ${message.trim()}\nReply STOP to opt out.`;
+  const previewText = `${platformProgram ? "TapAway • " : ""}${brand}: ${message.trim()}\nReply STOP to opt out.`;
 
   const useTemplate = () => {
     const restockUrl = profileLocationUrl(username, pickupMode ? undefined : selected?.id);
@@ -130,7 +131,7 @@ function LocationSmsCampaigns({ profileId, username, businessName, pickupMode = 
   return <div className="space-y-5">
     {error && <Card className="p-4 space-y-3" role="alert"><p className="text-sm">{error}</p><Button variant="outline" onClick={() => void load()}>Retry</Button></Card>}
     <Card className="p-4 sm:p-5">
-      <div className="flex items-start gap-3">{senderReady ? <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" /> : <Clock3 className="h-5 w-5 text-muted-foreground shrink-0 mt-0.5" />}<div><h2 className="font-semibold">{loading ? "Checking text messaging…" : senderReady ? "Text messaging is ready" : dashboard?.program.sender_status === "paused" ? "Text messaging is paused" : "Text messaging setup pending"}</h2><p className="mt-1 text-sm text-muted-foreground">{senderReady ? "Send useful updates to customers who chose to hear from your business." : "You can prepare and preview messages now. Sending becomes available once your business's messaging setup is approved."}</p></div></div>
+      <div className="flex items-start gap-3">{senderReady ? <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" /> : <Clock3 className="h-5 w-5 text-muted-foreground shrink-0 mt-0.5" />}<div><h2 className="font-semibold">{loading ? "Checking text messaging…" : senderReady ? "Text messaging is ready" : dashboard?.program.sender_status === "paused" ? "Text messaging is paused" : "Text messaging setup pending"}</h2><p className="mt-1 text-sm text-muted-foreground">{senderReady ? (platformProgram ? "Updates use TapAway’s number. Your private conversations stay in the Customer inbox." : "Send useful updates to customers who chose to hear from your business.") : (platformProgram ? "TapAway is activating update texts. You don’t need a business phone number; private hub conversations work separately." : "You can prepare and preview messages now. Sending becomes available once your business's messaging setup is approved.")}</p></div></div>
       <div className="mt-4 flex items-center gap-2 text-sm"><Users className="h-4 w-4 text-muted-foreground" /><span>{loading ? "Loading subscribers…" : error || !dashboard ? "Subscriber count unavailable" : `${dashboard.audience.total} subscribed customers`}</span></div>
       {dashboard?.program.frequency_text && <p className="mt-2 text-xs text-muted-foreground">Your signup promise: {dashboard.program.frequency_text}</p>}
     </Card>
