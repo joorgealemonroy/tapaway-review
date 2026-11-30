@@ -2,6 +2,7 @@
 // Sends via Twilio through the Lovable connector gateway.
 import { takeQuota } from "../_shared/storefrontRateLimit.ts";
 import { readAiBody } from "../_shared/customerAiGuard.ts";
+import { legacySharedSmsAllowed, PLATFORM_SMS_ONLY_REASON } from "../_shared/platformSmsMode.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -280,6 +281,12 @@ Deno.serve(async (req) => {
 
     if (!LOVABLE_API_KEY || !TWILIO_API_KEY || !sendFromNumber)
       return json(503, { error: "Messaging connection is not ready. Please contact TapAway." });
+
+    // Applies to legacy restaurant/profile campaigns and managed hub updates.
+    // Approved dedicated merchant senders remain independent of this cutover.
+    if (!legacySharedSmsAllowed() && TWILIO_FROM_NUMBER
+      && normalizePhone(sendFromNumber) === normalizePhone(TWILIO_FROM_NUMBER))
+      return json(409, { code: "PLATFORM_SMS_ONLY", error: PLATFORM_SMS_ONLY_REASON });
 
     // ---- Review-request dedup: one SMS per phone number per business, ever.
     // Check the send log BEFORE sending; numbers already texted a review

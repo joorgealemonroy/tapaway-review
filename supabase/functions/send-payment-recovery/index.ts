@@ -26,6 +26,7 @@ import Stripe from "https://esm.sh/stripe@14.21.0";
 import { requireUser, adminClient, isAdmin, jsonResponse } from "../_shared/security.ts";
 import { checkRateLimit, getRateLimitKey, rateLimitResponse } from "../_shared/rateLimit.ts";
 import { sendTemplatedEmail } from "../_shared/email.ts";
+import { legacySharedSmsAllowed, PLATFORM_SMS_ONLY_REASON } from "../_shared/platformSmsMode.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -129,6 +130,10 @@ serve(async (req) => {
       return jsonResponse({ error: "No Stripe customer on this account. Can't make a billing link." }, 400, corsHeaders);
     }
 
+    // With no email recipient there is no usable channel; do not create a portal session.
+    if (!legacySharedSmsAllowed() && (!account.email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(account.email) || !Deno.env.get("RESEND_API_KEY")))
+      return jsonResponse({ code: "PLATFORM_SMS_ONLY", error: PLATFORM_SMS_ONLY_REASON }, 409, corsHeaders);
+
     // Billing-portal session: the 30-second fix link.
     const stripe = new Stripe(stripeSecretKey, { apiVersion: "2023-10-16" });
     const returnUrl = Deno.env.get("STRIPE_PORTAL_RETURN_URL") || "https://tapaway.co/dashboard";
@@ -161,7 +166,9 @@ serve(async (req) => {
       const lovableKey = Deno.env.get("LOVABLE_API_KEY");
       const twilioKey = Deno.env.get("TWILIO_API_KEY");
       const twilioFrom = Deno.env.get("TWILIO_FROM_NUMBER");
-      if (!lovableKey || !twilioKey || !twilioFrom) {
+      if (!legacySharedSmsAllowed()) {
+        smsResult = { ok: false, skipped: PLATFORM_SMS_ONLY_REASON };
+      } else if (!lovableKey || !twilioKey || !twilioFrom) {
         smsResult = { ok: false, skipped: "Twilio not connected" };
       } else {
         const body = `TapAway: your card didn't go through. Update it here in 30 seconds: ${portalUrl}`;

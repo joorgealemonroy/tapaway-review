@@ -6,6 +6,7 @@
 // UNIQUE(restaurant_id, day_number) constraint plus a pre-send check guarantee
 // no owner is ever texted twice for the same day.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { legacySharedSmsAllowed, PLATFORM_SMS_ONLY_REASON } from "../_shared/platformSmsMode.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -88,6 +89,9 @@ Deno.serve(async (req) => {
     if (!token || token !== SUPABASE_SERVICE_ROLE_KEY) {
       return json(401, { error: "Unauthorized" });
     }
+
+    if (!legacySharedSmsAllowed())
+      return json(200, { skipped: "PLATFORM_SMS_ONLY", reason: PLATFORM_SMS_ONLY_REASON, sent: 0 });
 
     if (!LOVABLE_API_KEY || !TWILIO_API_KEY || !TWILIO_FROM_NUMBER) {
       console.error("trial-followup misconfigured: Twilio env missing", {

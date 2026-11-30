@@ -54,13 +54,29 @@ Moving this number affects every function using `TWILIO_FROM_NUMBER`, not only A
 
 Do not silently expand the new campaign description to cover those paths without checking their actual opt-in flows. Their existence in code does not prove they have active schedules or recent traffic; production scheduling and usage were not inspected for this document.
 
+## Prepared sender-mode guard
+
+The `TAPAWAY_SMS_SENDER_MODE` backend setting makes the cutover explicit:
+
+| Value | Behavior |
+| --- | --- |
+| Unset or `legacy` | Preserves existing shared-number behavior. |
+| `platform_only` | Allows the OTP/private-reply handlers, blocks all shared-number bulk campaigns and trial nurture, and keeps hub-ready, billing-recovery, and van-handoff email delivery while skipping their SMS. Approved dedicated merchant senders remain independent. |
+| Any other value | Restricts the unrelated shared-number paths, rather than failing open after a configuration typo. |
+
+Deploy `send-mass-sms`, `trial-followup`, `send-hub-ready`, `send-payment-recovery`, and `send-van-handoff` with the shared `platformSmsMode.ts` helper before setting `TAPAWAY_SMS_SENDER_MODE=platform_only`. No migration or client rebuild is needed for this guard. Setting this mode does not enable verification or reply notifications, prove campaign approval, or move a number.
+
+Set the mode and verify the deployed guard before reassigning the number. Allow existing legacy requests to finish and confirm no in-flight sends remain; a flag change cannot retroactively stop requests already running on an old deployment. Bulk sends may process up to 500 recipients in batches of ten with per-request provider timeouts, so do not move the number immediately after flipping the setting. Do not invoke production sending endpoints merely to check the guard; use offline handler tests and supported configuration/deployment evidence.
+
+Blocked bulk/trial requests make no campaign, quota, or send-log writes. Hub-ready records success only if its email succeeds. Billing recovery and van handoff stop before portal/claim/auth writes when no usable email delivery path exists; successful email delivery retains its normal recording behavior. Twelve isolated handler checks cover these guarantees, legacy behavior, dedicated senders, and unaffected OTP/reply notifications in `scripts/check-platform-sms-mode.cjs`.
+
 ## Release conditions
 
 1. Confirm the actual submitted campaign ID and approved status. Preserve the existing registration and number association until the replacement is approved.
 2. Resolve every other shared-number traffic path above. Preserve merchant marketing as a separate registration requirement.
 3. Verify `TWILIO_AUTH_TOKEN` is available to the backend for the same Twilio account as the connector/sender, without displaying its value. Retain the existing connector credentials and number.
 4. Verify incoming webhook and alert status callback URLs match `TWILIO_WEBHOOK_URL`, or the fallback `${SUPABASE_URL}/functions/v1/twilio-webhook`, exactly. Keep signature verification enabled.
-5. Preserve provider-level opt-out records when changing Messaging Services. Local suppression is keyed by phone rather than service SID and must not be reset; verify provider-level continuity separately.
+5. Preserve the same Twilio account and sender number and retain all local suppression records. Twilio documents sender-level and Messaging-Service-level opt-out records; the handlers continue sending with the exact `From` number. Do not clear suppression or reset recipients to opted-in during migration. Verify provider-level continuity separately, including the service change. References: https://www.twilio.com/docs/messaging/features/consent-api and https://help.twilio.com/hc/en-us/articles/223134027-Twilio-support-for-STOP-BLOCK-and-CANCEL-SMS-STOP-filtering- .
 6. Associate the existing number with the approved new service only after the previous conditions pass. The OTP and alert handlers send `From: TWILIO_FROM_NUMBER`; they do not hardcode a Messaging Service SID.
 7. Enable `REVIEW_OTP_ENABLED=true` and `HUB_REPLY_NOTIFICATIONS_ENABLED=true`, then verify the public configuration and signed webhook behavior. A real end-to-end SMS test requires an explicitly authorized test recipient.
 8. Keep `TAPAWAY_PROFILE_UPDATES_ENABLED` off and AV Meals' platform marketing registration pending. This platform campaign is not evidence of merchant marketing approval.

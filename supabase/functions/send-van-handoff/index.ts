@@ -23,6 +23,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkRateLimit, getRateLimitKey, rateLimitResponse } from "../_shared/rateLimit.ts";
 import { requireUser, isAdmin } from "../_shared/security.ts";
 import { sendTemplatedEmail } from "../_shared/email.ts";
+import { legacySharedSmsAllowed, PLATFORM_SMS_ONLY_REASON } from "../_shared/platformSmsMode.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -131,6 +132,11 @@ serve(async (req) => {
       return json(404, { error: "Profile not found" });
     }
 
+    const sharedSmsAllowed = legacySharedSmsAllowed();
+    const accountEmail = String(profile.stripe_billing_email || profile.email || "").trim();
+    if (!sharedSmsAllowed && (!RESEND_API_KEY || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(accountEmail)))
+      return json(409, { code: "PLATFORM_SMS_ONLY", error: `${PLATFORM_SMS_ONLY_REASON} Configure an owner email and email delivery for the setup link.` });
+
     // ---- Exactly-once claim (skipped for an explicit admin resend).
     // Only one caller wins the claim; losers get { already_sent: true }.
     if (!resend) {
@@ -165,9 +171,8 @@ serve(async (req) => {
     };
 
     const business = String(profile.full_name || "your business");
-    const accountEmail = String(profile.stripe_billing_email || profile.email || "").trim();
     const phone = normalizeUSPhone(profile.business_phone);
-    const smsConfigured = !!(LOVABLE_API_KEY && TWILIO_API_KEY && TWILIO_FROM_NUMBER);
+    const smsConfigured = sharedSmsAllowed && !!(LOVABLE_API_KEY && TWILIO_API_KEY && TWILIO_FROM_NUMBER);
 
     // ---- Make sure the owner auth user exists (verify-personal-checkout
     // normally creates it); generateLink below needs one.
