@@ -239,9 +239,10 @@ export function PhoneVerifiedReviewForm({ profileId, accentColor, isPreview = fa
     <button type="button" onClick={() => setContactExpanded(value => !value)} aria-expanded={contactExpanded} aria-controls={`${id}-contact-panel`} aria-label={contactExpanded ? "Show less about review contact" : "Show more about review contact"} className="min-h-9 text-xs font-semibold text-gray-600 underline underline-offset-2">{contactExpanded ? "Show less" : "Show more"}</button>
     {contactExpanded && <div id={`${id}-contact-panel`} className="rounded-xl bg-gray-50 p-3 text-xs leading-relaxed text-gray-600"><p>{contact.consentText}</p><p className="mt-1"><a href={getSafeExternalUrl(contact.termsUrl) || "/terms"} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center underline">Terms</a>{" · "}<a href={getSafeExternalUrl(contact.privacyUrl) || "/privacy"} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center underline">Privacy</a></p></div>}
   </div>;
-  const consentFooter = (offersAvailable || contactAvailable) && <p className="text-xs leading-relaxed text-gray-600">Both choices are optional, with no purchase or review required. Message frequency varies. Msg & data rates may apply. Reply STOP to opt out.</p>;
+  const consentFooter = (offersAvailable || contactAvailable) && <p className="text-xs leading-relaxed text-gray-600">Both choices are optional, with no purchase or review required. Message frequency varies. Msg & data rates may apply. Reply STOP to opt out. HELP for help.</p>;
   const verificationDisclosure = <div className="text-xs leading-relaxed text-gray-600">
     {config?.otpConsentText && <p>{config.otpConsentText}</p>}
+    <p>Reply STOP to stop texts. HELP for help.</p>
     <p><a href="/terms#review-verification" target="_blank" rel="noopener noreferrer" aria-label="Phone verification terms" className="inline-flex min-h-8 items-center font-medium underline underline-offset-2">Terms</a>{" · "}
       <a href="/privacy#review-verification" target="_blank" rel="noopener noreferrer" aria-label="Phone verification privacy policy" className="inline-flex min-h-8 items-center font-medium underline underline-offset-2">Privacy</a></p>
   </div>;
