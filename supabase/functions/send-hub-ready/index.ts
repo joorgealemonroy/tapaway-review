@@ -22,6 +22,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { requireUser, adminClient, isAdmin, jsonResponse } from "../_shared/security.ts";
 import { checkRateLimit, getRateLimitKey, rateLimitResponse } from "../_shared/rateLimit.ts";
 import { sendTemplatedEmail } from "../_shared/email.ts";
+import { legacySharedSmsAllowed, PLATFORM_SMS_ONLY_REASON } from "../_shared/platformSmsMode.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -170,7 +171,9 @@ serve(async (req) => {
       const lovableKey = Deno.env.get("LOVABLE_API_KEY");
       const twilioKey = Deno.env.get("TWILIO_API_KEY");
       const twilioFrom = Deno.env.get("TWILIO_FROM_NUMBER");
-      if (!lovableKey || !twilioKey || !twilioFrom) {
+      if (!legacySharedSmsAllowed()) {
+        smsResult = { ok: false, skipped: PLATFORM_SMS_ONLY_REASON };
+      } else if (!lovableKey || !twilioKey || !twilioFrom) {
         smsResult = { ok: false, skipped: "Twilio not connected" };
       } else {
         const body = `TapAway: Hey ${account.name}, your hub is ready! 🎉 See it here: ${hubUrl}. Your cards are on the way.`;
