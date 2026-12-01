@@ -8,13 +8,14 @@ import os
 import shutil
 from pathlib import Path
 from urllib.parse import urlparse
-from playwright.async_api import async_playwright
+from playwright.async_api import async_playwright, expect
 
 BASE = os.environ.get('QA_BASE_URL', 'http://127.0.0.1:8083')
 SNAPSHOT = Path(os.environ['QA_HUB_SNAPSHOT']) if os.environ.get('QA_HUB_SNAPSHOT') else None
 OUTPUT = Path(os.environ.get('QA_OUTPUT', '/tmp/tapaway-review-qa'))
 ROOT = Path(__file__).resolve().parents[1]
 PID = '45f38528-6c08-4d86-a095-54e1cdef73d9'
+REPLY_ALERT_DISCLOSURE = 'TapAway may text my verified number when A.V. Meal Preps replies to this conversation. Message and data rates may apply. Reply STOP to opt out or HELP for help.'
 
 
 def fixture():
@@ -55,13 +56,15 @@ def fixture():
 
 
 async def mount(browser, data, width=390, reviews=None, own_review=None, fail_once=False,
-                suffix='', sms_available=True, verification_available=True, hub_chat=False):
+                suffix='', sms_available=True, verification_available=True, hub_chat=False,
+                managed_verify=False, reply_alert_delivery=None):
     context = await browser.new_context(viewport={'width': width, 'height': 844})
     state = {'reviews': copy.deepcopy(reviews or []), 'own_review': copy.deepcopy(own_review),
         'writes': [], 'code_requests': [], 'verify_requests': [], 'marketing_subscriptions': [],
         'fail_once': fail_once, 'expire_save_once': False, 'errors': [], 'unexpected_writes': [],
         'valid_tokens': set(), 'session_calls': 0, 'sms_available': sms_available,
-        'verification_available': verification_available, 'chat_messages': [], 'notifications': False, 'chat_closed': False, 'chat_writes': []}
+        'verification_available': verification_available, 'chat_messages': [], 'notifications': False,
+        'chat_closed': False, 'sms_suppressed': False, 'chat_writes': [], 'preferences': []}
     expires_at = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
     config = {'enabled': True, 'phoneVerification': True, 'verificationAvailable': verification_available,
         'otpConsentVersion': 1, 'otpConsentText': 'By choosing Send code, I agree to receive a text with a verification code. Message and data rates may apply.',
@@ -75,7 +78,12 @@ async def mount(browser, data, width=390, reviews=None, own_review=None, fail_on
             'privacyUrl': 'https://tapaway.co/privacy'}}
 
     if hub_chat:
-        config['contact'].update({'channel': 'hub', 'consentVersion': 2})
+        config['contact'].update({'channel': 'hub', 'consentVersion': 3 if managed_verify else 2})
+    if managed_verify:
+        config['verificationProvider'] = 'twilio_verify'
+    if reply_alert_delivery is not None:
+        config['replyAlerts'] = {'deliveryAvailable': reply_alert_delivery, 'consentVersion': 4,
+            'consentText': REPLY_ALERT_DISCLOSURE}
 
     async def handle(route):
         request = route.request
@@ -135,15 +143,25 @@ async def mount(browser, data, width=390, reviews=None, own_review=None, fail_on
                 if body.get('token') not in state['valid_tokens']:
                     return await reply({'code': 'SESSION_EXPIRED', 'error': 'Verify your phone again to continue.'}, 401)
                 if action == 'send_message':
-                    assert body.get('notificationVersion') == 2
+                    assert body.get('notificationVersion') == (3 if managed_verify else 2)
+                    if managed_verify:
+                        assert body.get('notificationConsent') is False
                     state['chat_writes'].append(body)
                     state['chat_messages'].append({'id': body['requestId'], 'direction': 'inbound', 'body': body['message'], 'created_at': '2026-11-28T12:00:00Z', 'status': 'sent'})
-                if action in ['send_message', 'message_preferences']:
+                    if reply_alert_delivery is None:
+                        state['notifications'] = body['notificationConsent']
+                if action == 'message_preferences':
+                    assert body.get('notificationVersion') == (4 if reply_alert_delivery is not None else 2)
+                    assert isinstance(body.get('notificationConsent'), bool)
+                    state['preferences'].append(body)
                     state['notifications'] = body['notificationConsent']
                 if action == 'close_conversation':
                     state['chat_closed'] = True
                     state['notifications'] = False
-                return await reply({'success': True, 'brandName': 'A.V. Meal Preps', 'closed': state['chat_closed'], 'notifications': state['notifications'], 'smsSuppressed': False, 'consentVersion': 2, 'consentText': 'Optional TapAway reply alerts. Reply STOP to opt out.', 'messages': state['chat_messages']})
+                return await reply({'success': True, 'brandName': 'A.V. Meal Preps', 'closed': state['chat_closed'],
+                    'notifications': state['notifications'], 'smsSuppressed': state['sms_suppressed'],
+                    'consentVersion': config['contact']['consentVersion'], 'consentText': config['contact']['consentText'],
+                    'messages': state['chat_messages']})
             if action == 'save':
                 state['writes'].append(body)
                 if state['expire_save_once']:
@@ -186,6 +204,8 @@ async def mount(browser, data, width=390, reviews=None, own_review=None, fail_on
             if source.is_file():
                 return await route.fulfill(path=str(source))
         if '/functions/v1/' in pathname:
+            if pathname.rsplit('/', 1)[-1] in ['profile-customer-message', 'send-custom-otp', 'send-mass-sms', 'sms-opt-in']:
+                state['unexpected_writes'].append(pathname)
             return await reply({'success': True})
         if '/rest/v1/' in pathname:
             if request.method not in ['GET', 'HEAD']:
@@ -280,6 +300,56 @@ async def assert_private_phone(page, state):
         assert raw not in feed_text, 'Reviewer phone numbers never enter public review cards'
     assert not state['unexpected_writes'], state['unexpected_writes']
     assert not state['errors'], state['errors']
+
+
+async def check_managed_reply_alerts(browser, data, delivery):
+    context, page, state = await mount(browser, data, width=320, suffix='?messages=1',
+        hub_chat=True, managed_verify=True, reply_alert_delivery=delivery)
+    # Resume a verified customer's fixture session, as on a return visit from the hub.
+    token = 'a' * 64
+    state['valid_tokens'].add(token)
+    await page.evaluate('([key, session]) => localStorage.setItem(key, JSON.stringify(session))',
+        [f'tapaway:review-session:{PID}', {'token': token, 'expiresAt': (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()}])
+    await page.reload()
+    chat = page.get_by_role('region', name='Private conversation', exact=True)
+    await chat.get_by_role('textbox', name='Your message', exact=True).wait_for()
+    alerts = chat.get_by_role('checkbox', name='Text me when they reply', exact=True)
+    if delivery is None:
+        await chat.get_by_role('button', name='Conversation options').click()
+        assert await alerts.count() == 0, 'An older managed server cannot save SMS preferences'
+    else:
+        await expect(alerts).to_be_visible()
+        await expect(alerts).not_to_be_checked()
+        ready_copy = 'TapAway texts a link to this conversation when the business replies.'
+        await expect(chat.get_by_text(ready_copy if delivery else 'Text alerts aren’t active yet. You can opt in now for future replies.', exact=True)).to_be_visible()
+        assert not state['preferences'], 'Opening the messenger grants no permission'
+        assert not await chat.get_by_text(REPLY_ALERT_DISCLOSURE, exact=False).is_visible()
+        await chat.get_by_text('Show more', exact=True).click()
+        await expect(chat.get_by_text(REPLY_ALERT_DISCLOSURE, exact=False)).to_be_visible()
+        assert not state['preferences'], 'Reading the terms does not opt the customer in'
+        await alerts.click()
+        await expect(alerts).to_be_checked()
+        await expect(chat.get_by_text(ready_copy if delivery else 'Preference saved. Texts will start with new replies once alerts are active.', exact=True)).to_be_visible()
+        assert [(item['notificationVersion'], item['notificationConsent']) for item in state['preferences']] == [(4, True)]
+        await chat.get_by_role('textbox', name='Your message', exact=True).fill('Can I change my pickup time?')
+        await chat.get_by_role('button', name='Send message', exact=True).click()
+        await chat.get_by_role('log').get_by_text('Can I change my pickup time?', exact=True).wait_for()
+        assert len(state['chat_writes']) == 1
+        assert state['chat_writes'][0]['notificationVersion'] == 3 and state['chat_writes'][0]['notificationConsent'] is False
+        await page.reload()
+        await expect(alerts).to_be_checked()
+        await alerts.click()
+        await expect(alerts).not_to_be_checked()
+        assert [(item['notificationVersion'], item['notificationConsent']) for item in state['preferences']] == [(4, True), (4, False)]
+        state['sms_suppressed'] = True
+        await page.reload()
+        await chat.get_by_role('log').get_by_text('Can I change my pickup time?', exact=True).wait_for()
+        assert not await alerts.count() or await alerts.is_disabled(), 'STOP prevents a new opt-in'
+        assert len(state['preferences']) == 2
+    assert not state['writes'] and not state['marketing_subscriptions']
+    assert not state['code_requests'] and not state['verify_requests'], 'Reply alerts never trigger a verification text'
+    await assert_private_phone(page, state)
+    await context.close()
 
 
 async def run():
@@ -497,6 +567,10 @@ async def run():
         await assert_private_phone(page, state)
         await context.close()
         print('PASS notification link opens verified private messages, supports reply alerts, reloads safely and closes without marketing signup')
+        await check_managed_reply_alerts(browser, data, delivery=None)
+        await check_managed_reply_alerts(browser, data, delivery=False)
+        await check_managed_reply_alerts(browser, data, delivery=True)
+        print('PASS managed verification supports explicit reply-text preferences before activation, survives ordinary messages and reload, respects STOP and handles older servers')
         await browser.close()
 
 

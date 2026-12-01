@@ -3,6 +3,7 @@ import { admin } from "../_shared/paymentFirst.ts";
 import { accessCors, accessJson, readAccessBody, secureOtpCode } from "../_shared/accountAccess.ts";
 import { hashValue, takeQuota } from "../_shared/storefrontRateLimit.ts";
 
+import { hubNotificationSender } from "../_shared/hubNotification.ts";
 import { isUsReviewPhone, verifyCredentials, startManagedVerification, checkManagedVerification } from "../_shared/reviewVerify.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -37,6 +38,7 @@ async function keyedHash(value: string) {
 
 function databaseFailure(error: { code?: string; message?: string }) {
   if (error.code === "28000") return failure("SESSION_EXPIRED", "Verify your phone again to manage your review.", 401);
+  if (error.code === "22023" && error.message === "Reply alerts are unavailable for this conversation.") return failure("REPLY_ALERTS_UNAVAILABLE", error.message, 400);
   if (error.code === "P0001") return failure("RATE_LIMITED", "Please wait before trying again.", 429);
   if (error.message === "Reviews are unavailable for this hub.") return failure("REVIEWS_UNAVAILABLE", error.message, 404);
   if (error.message === "Verification texts are unavailable for this number.") return failure("OTP_SUPPRESSED", "Verification texts are unavailable for this number. Contact TapAway for help.", 400);
@@ -56,10 +58,14 @@ serve(async req => {
   try {
     // Selection is trusted per-hub configuration. A database error must never switch a hub to a different sender.
     const needsProvider = ["config", "request_code", "save", "send_message", "message_preferences"].includes(String(body.action));
-    const settings = needsProvider ? await db.rpc("get_profile_review_verify_settings", { p_profile_id: profileId }) : { data: null, error: null };
+    const settings = needsProvider ? await db.rpc("get_profile_review_delivery_settings", { p_profile_id: profileId }) : { data: null, error: null };
     if (settings.error) return databaseFailure(settings.error);
-    const managed = settings.data !== null;
-    const configuredVerify = managed ? verifyCredentials(settings.data.accountSid, settings.data.serviceSid) : null;
+    const verify = settings.data?.verify;
+    const managed = !!verify;
+    const configuredVerify = verify ? verifyCredentials(verify.accountSid, verify.serviceSid) : null;
+    const alertDisclosure = settings.data?.replyAlertConsentText;
+    const separateAlertPreference = typeof alertDisclosure === "string" && alertDisclosure.length > 0;
+    const hubOnlyContact = managed || separateAlertPreference;
     if (body.action === "config") {
       const { data, error } = await db.rpc("get_profile_review_config", { p_profile_id: profileId });
       if (error || !data) return failure("VERIFICATION_UNAVAILABLE", "Reviews are temporarily unavailable.", 503);
@@ -68,9 +74,12 @@ serve(async req => {
       if (data.contact && (!transportReady || data.contact.senderNumber === shared)) {
         data.contact.smsAvailable = false; data.contact.senderNumber = null;
       }
-      if (managed && data.contact?.channel === "hub") {
+      if (hubOnlyContact && data.contact?.channel === "hub") {
         data.contact.consentVersion = 3;
         data.contact.consentText = `I allow ${data.contact.brandName} to reply to this review in my private TapAway inbox. I can close the conversation at any time. This choice is optional and applies only to messages in this hub.`;
+      }
+      if (separateAlertPreference && data.contact?.channel === "hub") {
+        data.replyAlerts = { consentVersion: 4, consentText: alertDisclosure, deliveryAvailable: !!hubNotificationSender() };
       }
       return accessJson({ ...data, verificationProvider: managed ? "twilio_verify" : "tapaway",
         verificationAvailable: data.enabled === true && (managed ? !!configuredVerify && data.contact?.channel === "hub" : !!otpSender()) });
@@ -172,13 +181,21 @@ serve(async req => {
 
     if (["conversation", "send_message", "message_preferences", "close_conversation"].includes(String(body.action))) {
       if (body.action !== "conversation" && (typeof body.requestId !== "string" || !UUID.test(body.requestId))) return failure("INVALID_REQUEST", "Please refresh the conversation.", 400);
-      if (["send_message", "message_preferences"].includes(String(body.action)) && (typeof body.notificationConsent !== "boolean" || (managed ? body.notificationVersion !== 3 || body.notificationConsent !== false : body.notificationVersion !== 2))) return failure("INVALID_REQUEST", "Please check your reply alert preference.", 400);
+      if (body.action === "send_message" || body.action === "message_preferences") {
+        // Version 4 requires an explicit customer preference action. Sending a message
+        // or opting into review follow-up never changes this separate preference.
+        const independentChoice = body.action === "message_preferences" && body.notificationVersion === 4 && separateAlertPreference;
+        const existingChoice = hubOnlyContact ? body.notificationVersion === 3 && body.notificationConsent === false : body.notificationVersion === 2;
+        if (typeof body.notificationConsent !== "boolean" || !(independentChoice || existingChoice)) {
+          return failure("INVALID_REQUEST", "Please check your reply alert preference.", 400);
+        }
+      }
       if (body.action === "send_message" && (typeof body.message !== "string" || !body.message.trim() || Array.from(body.message.trim()).length > 600)) return failure("INVALID_REQUEST", "Enter a message of 1 to 600 characters.", 400);
       const { data, error } = await db.rpc("profile_hub_customer_action", { p_profile_id: profileId, p_token_hash: tokenHash,
         p_action: body.action, p_body: typeof body.message === "string" ? body.message.trim() : null,
         p_request_id: typeof body.requestId === "string" ? body.requestId : null,
         p_notify: typeof body.notificationConsent === "boolean" ? body.notificationConsent : null,
-        p_consent_version: body.notificationVersion === 2 || body.notificationVersion === 3 ? body.notificationVersion : null, p_user_agent: userAgent(req) });
+        p_consent_version: [2, 3, 4].includes(Number(body.notificationVersion)) ? Number(body.notificationVersion) : null, p_user_agent: userAgent(req) });
       if (error) return databaseFailure(error);
       return data?.success ? accessJson(data) : failure("SAVE_UNAVAILABLE", "Your conversation couldn’t load. Please try again.", 503);
     }
@@ -189,7 +206,7 @@ serve(async req => {
       || (body.marketingConsent !== true && body.marketingConsent !== false)) return failure("INVALID_REQUEST", "Choose 1 to 5 stars and keep feedback to 600 characters.", 400);
     const consentVersion = Number.isInteger(body.consentVersion) && Number(body.consentVersion) > 0 ? Number(body.consentVersion) : null;
     if (body.contactConsent !== undefined && typeof body.contactConsent !== "boolean") return failure("INVALID_REQUEST", "Please check your contact preference.", 400);
-    if ((managed && typeof body.contactConsent === "boolean" && body.contactVersion !== 3) || (!managed && body.contactConsent === true && ![1, 2].includes(Number(body.contactVersion)))) return failure("INVALID_REQUEST", "Refresh the review form before trying again.", 400);
+    if ((hubOnlyContact && typeof body.contactConsent === "boolean" && body.contactVersion !== 3) || (!hubOnlyContact && body.contactConsent === true && ![1, 2].includes(Number(body.contactVersion)))) return failure("INVALID_REQUEST", "Refresh the review form before trying again.", 400);
     const contactConsent = typeof body.contactConsent === "boolean" ? body.contactConsent : null;
     const requestHash = await hashValue(JSON.stringify([profileId, body.rating, comment || null, body.marketingConsent, consentVersion, contactConsent, body.contactVersion ?? null]));
     const { data, error } = await db.rpc("save_verified_profile_review_with_contact", {

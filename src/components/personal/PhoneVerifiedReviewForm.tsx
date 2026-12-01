@@ -56,9 +56,13 @@ export function PhoneVerifiedReviewForm({ profileId, accentColor, isPreview = fa
   const sms = config?.sms;
   const contact = config?.contact;
   const hubChat = contact?.channel === "hub";
-  const hubOnly = hubChat && config?.verificationProvider === "twilio_verify";
+  const managedVerification = config?.verificationProvider === "twilio_verify";
+  const hubOnly = hubChat && contact.consentVersion === 3;
+  const alerts = config?.replyAlerts;
+  const replyAlerts = hubOnly && alerts?.consentVersion === 4 && typeof alerts.deliveryAvailable === "boolean"
+    && typeof alerts.consentText === "string" && alerts.consentText.trim() ? alerts : undefined;
   const normalizedPhone = normalizeReviewPhone(phone);
-  const validPhone = normalizedPhone && (!hubOnly || /^\+1[2-9]\d{2}[2-9]\d{6}$/.test(normalizedPhone));
+  const validPhone = normalizedPhone && (!managedVerification || /^\+1[2-9]\d{2}[2-9]\d{6}$/.test(normalizedPhone));
   const currentChoice = contactChoice?.version === contact?.consentVersion ? contactChoice : null;
   const priorConsent = session?.contactConsent === true && (!hubChat || hubOnly || session.replyAlerts === true);
   const contactConsent = currentChoice?.allowed ?? priorConsent;
@@ -125,7 +129,7 @@ export function PhoneVerifiedReviewForm({ profileId, accentColor, isPreview = fa
     event?.preventDefault();
     if (!canVerify || resendWait > 0 || !start()) return;
     try {
-      if (!validPhone) { setError(hubOnly ? "Enter a US mobile number to receive your code." : "Enter a valid mobile number. Include the country code for numbers outside the US or Canada."); return; }
+      if (!validPhone) { setError(managedVerification ? "Enter a US mobile number to receive your code." : "Enter a valid mobile number. Include the country code for numbers outside the US or Canada."); return; }
       const value = await requestProfileReview<ReviewCodeResponse>({ action: "request_code", profileId, phone: normalizedPhone,
         otpConsent: true, otpConsentVersion: config.otpConsentVersion });
       if (value.success !== true || typeof value.challengeId !== "string" || typeof value.maskedPhone !== "string") {
@@ -270,7 +274,7 @@ export function PhoneVerifiedReviewForm({ profileId, accentColor, isPreview = fa
       <button type="button" disabled={busy || isPreview} onClick={changeNumber} className="min-h-9 text-xs text-gray-500 underline underline-offset-2">Use a different number</button>
     </div>}
 
-    {hubChat && messageMode && session ? <HubConversation key={session.token} profileId={profileId} token={session.token} hubOnly={hubOnly} brandName={contact?.brandName} onChangeNumber={changeNumber} onBack={conversation => {
+    {hubChat && messageMode && session ? <HubConversation key={session.token} profileId={profileId} token={session.token} hubOnly={hubOnly} replyAlerts={replyAlerts} brandName={contact?.brandName} onChangeNumber={changeNumber} onBack={conversation => {
       if (typeof conversation?.reviewContact === "boolean") {
         setSession({ ...session, contactConsent: conversation.reviewContact, replyAlerts: conversation.notifications });
         setContactStatus(conversation.reviewContact ? "allowed" : "off");
@@ -282,7 +286,7 @@ export function PhoneVerifiedReviewForm({ profileId, accentColor, isPreview = fa
       {(smsStatus === "subscribed" || smsStatus === "already_subscribed") && <p className="mt-2 text-xs">Your messages and offers preference is saved.</p>}
       {smsStatus === "suppressed" && <p className="mt-2 text-xs">Your review is saved. Messages and offers remain off because this number previously opted out.</p>}
       {["unavailable", "consent_changed"].includes(smsStatus) && <p className="mt-2 text-xs">Your review is saved. Messages and offers weren’t enabled; you can try that option again later.</p>}
-      {contactStatus === "allowed" && <p className="mt-2 text-xs">{hubOnly ? "You’ve allowed private replies. Return to My messages on this hub to read them." : hubChat ? (session.replyAlerts ? "You’ve allowed private replies in this hub and TapAway reply alerts." : "You’ve allowed private replies in this hub. Text alerts are off.") : "You’ve allowed private texts about this review."}</p>}
+      {contactStatus === "allowed" && <p className="mt-2 text-xs">{hubOnly ? (replyAlerts ? "You’ve allowed private replies. Return to My messages to read them and manage reply texts." : "You’ve allowed private replies. Return to My messages on this hub to read them.") : hubChat ? (session.replyAlerts ? "You’ve allowed private replies in this hub and TapAway reply alerts." : "You’ve allowed private replies in this hub. Text alerts are off.") : "You’ve allowed private texts about this review."}</p>}
       {contactStatus === "suppressed" && <p className="mt-2 text-xs">Review follow-up remains off because this number opted out.</p>}
       {contactStatus === "unavailable" && <p className="mt-2 text-xs">Your review is saved. Contact permission could not be saved; please try editing your review.</p>}
       <button type="button" onClick={editReview} disabled={busy || isPreview} className="mt-2 min-h-11 font-semibold underline underline-offset-4">Edit my review</button>
@@ -331,7 +335,7 @@ export function PhoneVerifiedReviewForm({ profileId, accentColor, isPreview = fa
         {!config && <p className="text-xs text-gray-500" role="status">{configQuery.isPending ? "Preparing phone verification…" : "Phone verification couldn’t load."}{configQuery.isError && <button type="button" className="ml-1 min-h-9 font-semibold underline" onClick={() => void configQuery.refetch()}>Try again</button>}</p>}
 
         {!session && step === "phone" && <form onSubmit={event => void sendCode(event)} className="space-y-3">
-          <div><label htmlFor={`${id}-phone`} className="mb-1.5 block text-sm font-semibold">{hubOnly ? "US mobile number" : "Mobile number"}</label><input id={`${id}-phone`} type="tel" inputMode="tel" autoComplete="tel" maxLength={30} value={phone} onChange={event => setPhone(event.target.value)} placeholder="(555) 123-4567" disabled={isPreview || busy || restoring} className={inputClass} aria-describedby={`${id}-phone-note`} /><p id={`${id}-phone-note`} className="mt-1 text-xs text-gray-500">{messageMode ? "Verify to open your private conversation. Your number is never public." : "Verify to post and edit later. Your number stays private."}</p></div>
+          <div><label htmlFor={`${id}-phone`} className="mb-1.5 block text-sm font-semibold">{managedVerification ? "US mobile number" : "Mobile number"}</label><input id={`${id}-phone`} type="tel" inputMode="tel" autoComplete="tel" maxLength={30} value={phone} onChange={event => setPhone(event.target.value)} placeholder="(555) 123-4567" disabled={isPreview || busy || restoring} className={inputClass} aria-describedby={`${id}-phone-note`} /><p id={`${id}-phone-note`} className="mt-1 text-xs text-gray-500">{messageMode ? "Verify to open your private conversation. Your number is never public." : "Verify to post and edit later. Your number stays private."}</p></div>
           {!messageMode && followUp}
           {!messageMode && offers}
           {!messageMode && consentFooter}

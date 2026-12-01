@@ -68,7 +68,7 @@ const answer = async (request, value, error = null) => { assert.ok(request, 'Exp
 async function compile(file, feed = false) {
   const mocks = {
     react: 'module.exports=globalThis.__react;',
-    '@tanstack/react-query': 'export const useQuery=()=>globalThis.__config;export const useInfiniteQuery=()=>globalThis.__feed;',
+    '@tanstack/react-query': 'export const useQuery=()=>globalThis.__config;export const useInfiniteQuery=()=>globalThis.__feed;export const useQueryClient=()=>({setQueryData:(_key,data)=>{globalThis.__config.data=data;}});',
     '@/integrations/supabase/client': 'export const supabase=globalThis.__db;',
     'lucide-react': 'export const CheckCircle2="svg",ChevronDown="svg",Loader2="svg",Star="svg",ShieldCheck="svg",MessageSquare="svg",Check="svg",ArrowLeft="svg",Send="svg",MoreHorizontal="svg";',
     ...(feed ? { './PhoneVerifiedReviewForm': 'export const PhoneVerifiedReviewForm="review-form";' } : {}),
@@ -90,7 +90,7 @@ function fixture(source, options = {}) {
   const Component = options.conversation ? context.module.exports.default : options.feed ? context.module.exports.CustomerReviews : context.module.exports.PhoneVerifiedReviewForm;
   let messageMode = false;
   const onMessageModeChange = value => { messageMode = value; };
-  life.render(() => Component({ profileId, token, messageMode, onMessageModeChange, onChangeNumber() {}, hubOnly: !!options.hubOnly, onExpired() {}, onBack() {}, isPreview: !!options.isPreview, onSaved: async () => { saved++; return true; } }));
+  life.render(() => Component({ profileId, token, messageMode, onMessageModeChange, onChangeNumber() {}, hubOnly: !!options.hubOnly, replyAlerts: options.replyAlerts, onExpired() {}, onBack() {}, isPreview: !!options.isPreview, onSaved: async () => { saved++; return true; } }));
   return { life, requests, storage, configQuery, get saved() { return saved; } };
 }
 async function verify(f, own = null) {
@@ -312,6 +312,66 @@ async function verify(f, own = null) {
     assert.equal(req.body.notificationConsent, false);
     assert.equal(req.body.notificationVersion, 3);
     await answer(req, data);
+  });
+  await pass('Only an explicit reply-text choice sets v4, with a stable request on retry and a server-confirmed state', async () => {
+    const source = await compile('src/components/personal/HubConversation.tsx');
+    const data = { success: true, brandName: 'AV Meals', messages: [], notifications: false, smsSuppressed: false, closed: false };
+    const replyAlerts = { consentVersion: 4, consentText: 'Optional reply texts from TapAway for this conversation.', deliveryAvailable: true };
+    const f = fixture(source, { config: data, conversation: true, hubOnly: true, replyAlerts });
+    const toggle = () => button(f, 'Text me when they reply');
+    assert.equal(toggle().props['aria-checked'], false);
+    assert.match(text(f.life.read()), /TapAway texts a link to this conversation/);
+    assert.equal(f.requests.length, 0);
+    toggle().props.onClick(); toggle().props.onClick();
+    let req = f.requests.at(-1);
+    assert.equal(f.requests.length, 1);
+    assert.equal(req.body.action, 'message_preferences');
+    assert.equal(req.body.notificationVersion, 4);
+    assert.equal(req.body.notificationConsent, true);
+    assert.equal(toggle().props['aria-checked'], false);
+    const firstId = req.body.requestId;
+    await answer(req, { error: 'Please try again.' }, {});
+    assert.equal(toggle().props['aria-checked'], false);
+    toggle().props.onClick();
+    req = f.requests.at(-1);
+    assert.equal(req.body.requestId, firstId);
+    await answer(req, { ...data, notifications: true });
+    assert.equal(toggle().props['aria-checked'], true);
+    find(f.life.read(), 'textarea').props.onChange({ target: { value: 'A quick question' } });
+    submit(f); req = f.requests.at(-1);
+    assert.equal(req.body.action, 'send_message');
+    assert.equal(req.body.notificationVersion, 3);
+    assert.equal(req.body.notificationConsent, false);
+    await answer(req, { ...data, notifications: true });
+    for (const flag of ['closed', 'smsSuppressed']) {
+      f.configQuery.data = { ...data, [flag]: true, notifications: false };
+      assert.equal(toggle().props.disabled, true);
+      const before = f.requests.length;
+      toggle().props.onClick();
+      assert.equal(f.requests.length, before);
+      f.configQuery.data = { ...data, [flag]: true, notifications: true };
+      assert.equal(toggle().props.disabled, false);
+      toggle().props.onClick(); req = f.requests.at(-1);
+      assert.equal(req.body.notificationVersion, 4);
+      assert.equal(req.body.notificationConsent, false);
+      assert.notEqual(req.body.requestId, firstId);
+      await answer(req, { ...data, [flag]: true });
+      assert.equal(toggle().props['aria-checked'], false);
+    }
+  });
+  await pass('AV Meals keeps review contact independent of SMS after changing verification providers', async () => {
+    const contact = { ...config.sms, channel: 'hub', consentVersion: 3, consentText: 'A private review reply in your TapAway inbox.' };
+    const f = fixture(formSource, { config: { ...config, verificationProvider: 'tapaway', contact,
+      replyAlerts: { deliveryAvailable: true, consentVersion: 4, consentText: 'Optional reply text alerts.' } } });
+    select(f, 2); continueReview(f);
+    assert.equal(button(f, 'Text me when they reply'), undefined);
+    assert.equal(text(f.life.read()).includes('US mobile number'), false);
+    button(f, 'Yes, you may contact me').props.onClick();
+    await verify(f); submit(f);
+    const req = f.requests.at(-1);
+    assert.equal(req.body.contactVersion, 3);
+    assert.equal(req.body.marketingConsent, false);
+    assert.equal(Object.hasOwn(req.body, 'notificationConsent'), false);
   });
   console.log(`${checks} offline phone-review component checks passed. No external traffic.`);
 })().catch(error => { console.error(error); process.exitCode = 1; });

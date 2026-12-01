@@ -102,7 +102,7 @@ function managed(s,hub=false){s.db.rows('profile_sms_programs').push({profile_id
   await pass('User-requested OTP and private reply alerts still send in platform-only mode',async()=>{
     const s=state();Object.assign(s.env,{REVIEW_OTP_ENABLED:'true',HUB_REPLY_NOTIFICATIONS_ENABLED:'true'});const rpc=s.db.rpc.bind(s.db);
     s.db.rpc=async(name,args)=>{
-      if(name==='get_profile_review_verify_settings')return{data:null,error:null};
+      if(name==='get_profile_review_delivery_settings')return{data:{verify:null,replyAlertConsentText:null},error:null};
       if(['create_profile_review_challenge','profile_review_otp_allowed','mark_profile_review_code_sent','profile_hub_notification_allowed'].includes(name))return{data:true,error:null};
       if(name==='claim_profile_hub_notification')return{data:{claimed:true,phone:'+12025550123',username:'avmeals',brandName:'A.V. Meal Preps'},error:null};
       return rpc(name,args);
