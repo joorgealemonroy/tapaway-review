@@ -5267,6 +5267,7 @@ export type Database = {
           privacy_url: string
           profile_id: string
           registration_reference: string | null
+          reply_alert_preferences_enabled: boolean
           sender_number: string | null
           sender_status: string
           sender_verified_at: string | null
@@ -5289,6 +5290,7 @@ export type Database = {
           privacy_url?: string
           profile_id: string
           registration_reference?: string | null
+          reply_alert_preferences_enabled?: boolean
           sender_number?: string | null
           sender_status?: string
           sender_verified_at?: string | null
@@ -5310,6 +5312,7 @@ export type Database = {
           privacy_url?: string
           profile_id?: string
           registration_reference?: string | null
+          reply_alert_preferences_enabled?: boolean
           sender_number?: string | null
           sender_status?: string
           sender_verified_at?: string | null
@@ -7515,6 +7518,10 @@ export type Database = {
         Args: { p_profile_id: string }
         Returns: Json
       }
+      get_profile_review_delivery_settings: {
+        Args: { p_profile_id: string }
+        Returns: Json
+      }
       get_profile_review_session: {
         Args: { p_profile_id: string; p_token_hash: string }
         Returns: Json
@@ -7866,6 +7873,10 @@ export type Database = {
         Returns: boolean
       }
       profile_hub_only_contact_text: {
+        Args: { p_profile_id: string }
+        Returns: string
+      }
+      profile_hub_reply_alert_disclosure: {
         Args: { p_profile_id: string }
         Returns: string
       }

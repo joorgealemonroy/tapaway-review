@@ -421,6 +421,13 @@
       "when": 1796083380000,
       "tag": "0059_hub_reply_alert_preferences",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796168812718,
+      "tag": "0060_apply_pending_0059_noop",
+      "breakpoints": true
     }
   ]
 }
