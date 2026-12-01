@@ -65,7 +65,7 @@ const Terms = () => {
           <div id="customer-conversations" className="mt-5 scroll-mt-24 space-y-3 border-t border-primary/20 pt-5 text-sm text-foreground">
             <h3 className="text-lg font-semibold">Private hub conversations and TapAway alerts</h3>
             <p>On participating hubs, you can send a private question or separately allow a business to follow up about your review. The business replies in its TapAway dashboard, and you read and answer inside that hub. Conversations are visible to you, the authorized business team, and authorized TapAway support; they are not public reviews.</p>
-            <p>Optional reply alerts come from TapAway’s number and contain a link to the hub, without the private reply or an access token. Verify the same mobile number when opening a conversation on a new device or after your session expires. Turning on reply alerts does not subscribe you to offers. Updates and offers require their own separate opt-in.</p>
+            <p>Where reply alerts are available, optional text alerts come from TapAway’s number and contain a link to the hub, without the private reply or an access token. Verify the same mobile number when opening a conversation on a new device or after your session expires. Turning on reply alerts does not subscribe you to offers. Updates and offers require their own separate opt-in. When the contact option offers replies only inside the hub, return to My messages to read them. That permission applies only to the conversation in the hub.</p>
             <p>You can turn off reply alerts or close a conversation in the hub. Reply STOP to stop texts from TapAway’s number, including reply alerts and updates sent through that number. Your conversation remains accessible in the hub. Reply HELP for help or contact tap@tapaway.co. Message frequency varies; message and data rates may apply. Consent is optional and is not a condition of purchase or leaving a review.</p>
           </div>
           <div id="review-verification" className="mt-5 scroll-mt-24 space-y-3 border-t border-primary/20 pt-5 text-sm text-foreground">
@@ -73,7 +73,7 @@ const Terms = () => {
             <p>
               When you choose <strong>Send code</strong>, you ask TapAway to send a one-time
               security code to the mobile number you provide. A code confirms access to that number so
-              you can publish or edit your review. Standard message and data rates may apply. Requesting
+              you can publish or edit your review or open your private messages. On hubs using Twilio Verify, the text may come from a verification number managed by Twilio. Enter the code in the hub where you requested it. Standard message and data rates may apply. Requesting
               a code does not subscribe you to marketing, offers, or review reminders.
             </p>
             <p>
@@ -103,7 +103,7 @@ const Terms = () => {
               Message frequency varies and message and data rates may apply. Contact permission
               is not required to leave a review or make a purchase.
             </p>
-            <p className="text-xs text-muted-foreground">Review verification terms updated November 28, 2026.</p>
+            <p className="text-xs text-muted-foreground">Review verification terms updated December 1, 2026.</p>
           </div>
         </section>
 

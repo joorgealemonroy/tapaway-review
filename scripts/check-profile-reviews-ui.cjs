@@ -87,14 +87,14 @@ function fixture(source, options = {}) {
   const context = vm.createContext({ console, Promise, Set, Date, URLSearchParams, URL, crypto, __react: life.react, React: life.react, __db: db, __config: configQuery, __feed: feedQuery,
     window: { location: {search:""}, setInterval: () => 1, clearInterval() {}, localStorage: { getItem: k => storage.get(k), setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) } } });
   context.module = { exports: {} }; context.exports = context.module.exports; new vm.Script(source).runInContext(context);
-  const Component = options.feed ? context.module.exports.CustomerReviews : context.module.exports.PhoneVerifiedReviewForm;
-  life.render(() => Component({ profileId, isPreview: !!options.isPreview, onSaved: async () => { saved++; return true; } }));
+  const Component = options.conversation ? context.module.exports.default : options.feed ? context.module.exports.CustomerReviews : context.module.exports.PhoneVerifiedReviewForm;
+  life.render(() => Component({ profileId, token, hubOnly: !!options.hubOnly, onExpired() {}, onBack() {}, isPreview: !!options.isPreview, onSaved: async () => { saved++; return true; } }));
   return { life, requests, storage, configQuery, get saved() { return saved; } };
 }
 async function verify(f, own = null) {
   continueReview(f);
   input(f, 'tel').props.onChange({ target: { value: '(661) 555-0123' } }); submit(f);
-  const send = f.requests.at(-1); assert.equal(send.body.action, 'request_code'); assert.equal(send.body.otpConsent, true); assert.equal(send.body.otpConsentVersion, 1);
+  const send = f.requests.at(-1); assert.equal(send.body.action, 'request_code'); assert.equal(send.body.otpConsent, true); assert.equal(send.body.otpConsentVersion, f.configQuery.data.otpConsentVersion);
   await answer(send, { success: true, challengeId: '00000000-0000-4000-8000-000000000088', maskedPhone: '••• ••• 0123', expiresIn: 600, retryAfter: 60 });
   input(f, 'text').props.onChange({ target: { value: '123456' } }); submit(f);
   const check = f.requests.at(-1); assert.equal(check.body.action, 'verify_code');
@@ -250,6 +250,55 @@ async function verify(f, own = null) {
     await answer(request,{success:true,review:review(1),smsStatus:'not_requested',contactStatus:'allowed'});
     button(f,'Edit my review').props.onClick();assert.equal(button(f,'Yes, you may text me').props['aria-checked'],true);
     button(f,'Yes, you may text me').props.onClick();submit(f);assert.equal(f.requests.at(-1).body.contactConsent,false);
+  });
+  await pass('Inbox follow-up remains independent of promotions and never upgrades to SMS on cutover', async () => {
+    const contact = { ...config.sms, channel: 'hub', consentVersion: 3, consentText: 'A private reply in your TapAway inbox.' };
+    const temporary = { ...config, otpConsentVersion: 2, verificationProvider: 'twilio_verify', contact };
+    const f = fixture(formSource, { config: temporary });
+    select(f, 1); continueReview(f);
+    assert.ok(text(f.life.read()).includes('US mobile number'));
+    input(f, 'tel').props.onChange({ target: { value: '+442071234567' } });
+    assert.equal(button(f, 'Send code').props.disabled, true);
+    button(f, 'Show more about review contact').props.onClick();
+    assert.ok(text(f.life.read()).includes(contact.consentText));
+    assert.equal(button(f, 'Yes, you may contact me').props['aria-checked'], false);
+    button(f, 'Yes, you may contact me').props.onClick();
+    assert.equal(offerChoice(f).props['aria-checked'], false);
+    await verify(f); submit(f);
+    let req = f.requests.at(-1);
+    assert.equal(req.body.marketingConsent, false);
+    assert.equal(req.body.contactConsent, true);
+    assert.equal(req.body.contactVersion, 3);
+    await answer(req, { success: true, review: review(1), smsStatus: 'not_requested', contactStatus: 'allowed', replyAlerts: false });
+    assert.match(text(f.life.read()), /Return to My messages/);
+    f.configQuery.data = { ...config, verificationProvider: 'tapaway', contact: { ...contact, consentVersion: 2 } };
+    button(f, 'Edit my review').props.onClick();
+    assert.equal(button(f, 'Yes, you may contact me').props['aria-checked'], false);
+    submit(f);
+    req = f.requests.at(-1);
+    assert.equal(Object.hasOwn(req.body, 'contactConsent'), false);
+    await answer(req, { success: true, review: review(1), smsStatus: 'not_requested' });
+    assert.match(text(f.life.read()), /Text alerts are off/);
+    button(f, 'Edit my review').props.onClick();
+    button(f, 'Yes, you may contact me').props.onClick();
+    submit(f);
+    assert.equal(f.requests.at(-1).body.contactVersion, 2);
+    assert.equal(f.requests.at(-1).body.contactConsent, true);
+  });
+  await pass('Temporary questions submit only inbox permission and offer a return path to replies', async () => {
+    const source = await compile('src/components/personal/HubConversation.tsx');
+    const data = { success: true, brandName: 'AV Meals', messages: [], notifications: false, reviewContact: true, closed: false };
+    const f = fixture(source, { config: data, conversation: true, hubOnly: true });
+    assert.equal(button(f, 'Text me when they reply'), undefined);
+    assert.ok(button(f, 'Close conversation'));
+    assert.match(text(f.life.read()), /Come back to My messages/);
+    find(f.life.read(), 'textarea').props.onChange({ target: { value: 'Can I pick up at noon?' } });
+    submit(f);
+    const req = f.requests.at(-1);
+    assert.equal(req.body.action, 'send_message');
+    assert.equal(req.body.notificationConsent, false);
+    assert.equal(req.body.notificationVersion, 3);
+    await answer(req, data);
   });
   console.log(`${checks} offline phone-review component checks passed. No external traffic.`);
 })().catch(error => { console.error(error); process.exitCode = 1; });

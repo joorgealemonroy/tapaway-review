@@ -1,0 +1,815 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>AV Meals · TapAway preview</title>
+<style>
+:root {
+  --ink: #15231d;
+  --muted: #54635a;
+  --line: #d8e1da;
+  --green: #005b32;
+  --soft: #eef6ef;
+  --gold: #ad6800;
+  font: 16px/1.48 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  color: var(--ink);
+  background: #f5f7f4;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button,input,textarea {
+  font: inherit;
+}
+button,a.button {
+  cursor: pointer;
+}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible {
+  outline: 3px solid #628d12;
+  outline-offset: 2px;
+}
+button:disabled {
+  cursor: default;
+  opacity: .48;
+}
+button {
+  color: inherit;
+}
+button,textarea,input {
+  border-radius: .7rem;
+}
+h1,h2,h3,p {
+  margin: 0;
+}
+h1 {
+  font-size: 1.58rem;
+  line-height: 1.2;
+  letter-spacing: -.045em;
+}
+h2 {
+  font-size: 1.08rem;
+  letter-spacing: -.025em;
+}
+h3 {
+  font-size: .96rem;
+}
+p+p {
+  margin-top: .5em;
+}
+svg {
+  vertical-align: middle;
+}
+.top {
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+}
+.topinner {
+  max-width: 960px;
+  margin: auto;
+  padding: 14px 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+.wordmark {
+  font-size: 1.1rem;
+  font-weight: 800;
+  letter-spacing: -.06em;
+}
+.divider {
+  height: 18px;
+  width: 1px;
+  background: var(--line);
+}
+.headlabel {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.sub {
+  color: var(--muted);
+  font-size: .83rem;
+}
+.reset,.link {
+  border: 0;
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: .8rem;
+  min-height: 36px;
+  padding: 6px;
+  color: var(--muted);
+}
+.controls {
+  max-width: 720px;
+  margin: 22px auto 18px;
+  padding: 0 16px;
+  text-align: center;
+}
+.tabs {
+  display: inline-flex;
+  gap: 3px;
+  padding: 4px;
+  background: #e4ebe4;
+  border-radius: 12px;
+}
+.tabs button {
+  min-height: 42px;
+  border: 0;
+  background: transparent;
+  padding: .5rem 1.1rem;
+  font-size: .87rem;
+  font-weight: 650;
+}
+.tabs button[aria-current=true] {
+  background: white;
+  color: var(--green);
+  box-shadow: 0 1px 4px #14302022;
+}
+.controls .sub {
+  margin: 8px auto 0;
+}
+main {
+  padding: 0 16px 36px;
+  max-width: 830px;
+  margin: auto;
+}
+main.customer {
+  max-width: 480px;
+}
+.hub {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 15px;
+  box-shadow: 0 8px 40px #17251c07;
+}
+.brand {
+  text-align: center;
+  padding: 9px 12px 22px;
+}
+.brand img {
+  width: 120px;
+  height: 91px;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto 10px;
+}
+.brand p {
+  margin-top: 5px;
+}
+.card {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  padding: 17px;
+}
+.stack>*+* {
+  margin-top: 13px;
+}
+.fine {
+  font-size: .77rem;
+  line-height: 1.47;
+  color: var(--muted);
+}
+.tag {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 20px;
+  background: var(--soft);
+  color: #155937;
+  font-size: .76rem;
+  font-weight: 650;
+}
+.stars {
+  display: flex;
+  gap: 5px;
+  margin-top: 9px;
+}
+.stars button {
+  flex: 1;
+  max-width: 51px;
+  min-width: 0;
+  height: 45px;
+  border: 1px solid var(--line);
+  background: #f7f8f8;
+  font-size: 1.6rem;
+  color: #56635e;
+}
+.stars button.lit {
+  background: #fff7e1;
+  border-color: #f4c568;
+  color: var(--gold);
+}
+.btn,.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  background: #fff;
+  min-height: 44px;
+  padding: .66rem .9rem;
+  border-radius: 11px;
+  font-size: .89rem;
+  font-weight: 650;
+  text-decoration: none;
+  color: var(--ink);
+}
+.primary {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+}
+.block {
+  display: flex;
+  width: 100%;
+}
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.smallrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.formlabel {
+  display: block;
+  font-size: .85rem;
+  font-weight: 650;
+  margin-bottom: 5px;
+}
+.field,textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #a8b5ab;
+  background: white;
+  color: var(--ink);
+}
+textarea {
+  resize: vertical;
+  min-height: 72px;
+}
+.toggle {
+  width: 100%;
+  min-height: 47px;
+  padding: .7rem .8rem;
+  border: 1.5px solid #b9c5bc;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: white;
+  font-size: .88rem;
+  font-weight: 650;
+  text-align: left;
+}
+.toggle[aria-checked=true] {
+  background: #ebf7ee;
+  border-color: var(--green);
+}
+.box {
+  border: 1px solid #97a59d;
+  display: grid;
+  place-content: center;
+  border-radius: 5px;
+  width: 21px;
+  height: 21px;
+  flex: none;
+}
+.toggle[aria-checked=true] .box {
+  background: var(--green);
+  color: white;
+}
+.toggle+.fine {
+  margin-top: 5px;
+}
+details>summary {
+  cursor: pointer;
+  font-size: .8rem;
+  font-weight: 600;
+  min-height: 34px;
+  padding-top: 6px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+details p {
+  margin-bottom: 6px;
+}
+.sample {
+  border-radius: 12px;
+  background: #f0f4ed;
+  padding: 13px;
+}
+.number {
+  font: 700 1.32rem ui-monospace,monospace;
+  letter-spacing: .12em;
+}
+.line {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 13px 0;
+}
+.err {
+  color: #9c2525;
+  font-size: .83rem;
+}
+.cutoff {
+  background: var(--green);
+  color: white;
+  border-radius: 12px;
+  padding: 13px 15px;
+  font-size: .84rem;
+}
+.mutedbox {
+  background: #f5f7f5;
+  padding: 12px;
+  border-radius: 12px;
+}
+.loc h3 {
+  margin-bottom: 3px;
+}
+.loc+.loc {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-top: 12px;
+}
+.msg {
+  max-width: 90%;
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: #f0f2f1;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.mine {
+  background: #edf7ed;
+  margin-left: auto;
+}
+.msg b {
+  font-size: .72rem;
+  color: var(--muted);
+  display: block;
+  margin-bottom: 2px;
+}
+.dhead {
+  background: #102f22;
+  color: white;
+  border-radius: 19px;
+  padding: 23px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dhead p {
+  color: #d6e5d7;
+  margin-top: 5px;
+}
+.dnav {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin: 13px 0;
+}
+.dnav button {
+  background: transparent;
+  border: 1px solid transparent;
+  padding: .62rem .78rem;
+  min-height: 42px;
+  font-size: .86rem;
+  font-weight: 600;
+}
+.dnav button[aria-current=true] {
+  background: white;
+  border-color: var(--line);
+}
+.metricgrid {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 10px;
+}
+.metric {
+  background: #f5f8f5;
+  border-radius: 12px;
+  padding: 12px;
+}
+.metric strong {
+  display: block;
+  font-size: 1.45rem;
+  color: var(--green);
+}
+.thread {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--line);
+  background: white;
+  padding: 12px 14px;
+  overflow-wrap: anywhere;
+}
+.thread:hover,.btn:hover,.button:hover {
+  filter: brightness(.97);
+}
+.review {
+  overflow-wrap: anywhere;
+}
+.sr {
+  position: absolute;
+  height: 1px;
+  width: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+footer {
+  font-size: .75rem;
+  color: var(--muted);
+  text-align: center;
+  padding: 0 16px 26px;
+}
+footer a {
+  color: var(--green);
+}
+@media(max-width:540px) {
+  .topinner {
+    padding: 10px 13px;
+  }
+  .controls {
+    margin: 12px auto;
+  }
+  .metricgrid {
+    gap: 5px;
+  }
+  .metric {
+    padding: 8px;
+  }
+  .dhead {
+    padding: 16px;
+  }
+  .dnav button {
+    padding: .55rem .6rem;
+  }
+  main {
+    padding: 0 10px 22px;
+  }
+  .hub {
+    padding: 10px;
+  }
+  .card {
+    padding: 14px;
+  }
+  .brand {
+    padding-bottom: 15px;
+  }
+}
+.dhead {
+  color: var(--ink);
+  background: white;
+  border: 1px solid var(--line);
+}
+.dhead p {
+  color: var(--muted);
+}
+.profile-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.profile-name img {
+  height: 56px;
+  width: 56px;
+  object-fit: contain;
+}
+.dhead h1 {
+  font-size: 1.28rem;
+}
+.dnav {
+  padding: 5px;
+  border-radius: 13px;
+  background: #e9eeea;
+}
+.dnav button {
+  padding: .5rem .65rem;
+  min-height: 38px;
+}
+.dsubnav {
+  margin: 8px 0 13px;
+  display: flex;
+  gap: 4px;
+}
+.dsubnav button {
+  flex: 1;
+}
+.locrow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.swatch {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  background: var(--green);
+  border-radius: 100%;
+  vertical-align: middle;
+}
+.owner .card+.card {
+  margin-top: 12px;
+}
+.linkslist {
+  display: grid;
+  gap: 8px;
+}
+.linkslist .btn {
+  justify-content: space-between;
+}
+.editing .field {
+  margin-bottom: 9px;
+}
+.msg,.review,.loc {
+  overflow-wrap: anywhere;
+}
+@media(max-width:540px) {
+  .dnav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .dnav button {
+    flex-shrink: 0;
+  }
+  .dhead {
+    padding: 13px;
+  }
+  .dhead h1 {
+    font-size: 1.11rem;
+  }
+  .profile-name img {
+    width: 41px;
+    height: 41px;
+  }
+}
+
+</style></head><body>
+<header class="top"><div class="topinner"><div class="headlabel"><span class="wordmark">TapAway</span><span class="divider"></span><span class="sub">Client preview</span></div><button class="reset" id="reset">Reset preview</button></div></header>
+<div class="controls"><nav class="tabs" aria-label="Preview role"><button id="customer-tab">Customer hub</button><button id="owner-tab">Owner dashboard</button></nav><p class="sub">Interactive sample. Reviews and messages stay in this tab. No texts are sent.</p></div>
+<main id="screen"></main><p id="announce" class="sr" aria-live="polite"></p>
+<footer><a href="https://tapaway.co/avmeals" target="_blank" rel="noopener noreferrer">Open the live AV Meals hub</a></footer>
+<script>
+'use strict';
+const logo = 'data:image/webp;base64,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';
+const profile = 'A.V. Meal Preps';
+const pickup = [['Bakersfield pickup', '1601 Panama Ln, Unit D109', 'Bakersfield, CA 93307'], ['Lamont pickup', '11111 Main St', 'Lamont, CA 93241']];
+const esc = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const button = (text, action, cls = 'btn', extra = '') => '<button type="button" class="' + cls + '" data-act="' + action + '" ' + extra + '>' + text + '</button>';
+const notice = text => { document.getElementById('announce').textContent = text; };
+function locs(editable = false) {
+    return state.locations.map(([name, line, city], index) => '<div class="loc locrow"><div><h3>' + esc(name) + '</h3><p class="sub">' + esc(line) + '<br>' + esc(city) + '</p></div>' + (editable ? button('Edit', 'location-' + index) : '') + '</div>').join('');
+}
+function seed() {
+    return {
+        rating: 0, note: '', expanded: false, contact: false, offers: false, verified: false, code: '', error: '', saved: null,
+        step: 'review', purpose: 'review', ownerTab: 'overview', thread: null, closed: false, locations: pickup.map(row => [...row]), editing: null, draft: '', draftPreview: false,
+        threads: [{ id: 'sample', phone: '(661) 555-0108', allow: true, unread: true, review: null, messages: [{ role: 'customer', body: 'Can I pick up my order at the Lamont location?' }] }]
+    };
+}
+let state = seed();
+let role = location.hash === '#owner' ? 'owner' : 'customer';
+const screen = document.querySelector('#screen');
+function currentThread() { return state.threads.find(t => t.id === 'me'); }
+function addThread() { let t = currentThread(); if (!t) {
+    t = { id: 'me', phone: '(661) 555-0142', allow: true, unread: true, review: null, messages: [] };
+    state.threads.unshift(t);
+} return t; }
+const messageList = (t, viewer) => t?.messages.length ? t.messages.map(m => '<div class="msg ' + (m.role === viewer ? 'mine' : '') + '"><b>' + (m.role === viewer ? 'You' : m.role === 'customer' ? 'Customer' : profile) + '</b>' + esc(m.body) + '</div>').join('') : '<p class="mutedbox sub">Your private conversation will appear here.</p>';
+function toggles() { return '<div><h3>May we contact you about this review if needed?</h3>' + toggle('contact', 'Yes, you may contact me', state.contact) + '<p class="fine">Private replies in this hub. No offers.</p><details><summary>Show more about review contact</summary><p class="fine">Allow AV Meals to follow up privately about this review. You can close the conversation from My messages.</p></details></div><div>' + toggle('offers', 'Opt in for messages', state.offers) + '<p class="fine">Optional recurring updates &amp; offers from AV Meals via TapAway.</p><details><summary>Show more about messages</summary><p class="fine">Consent is optional. Frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help.</p></details></div>'; }
+function toggle(action, label, checked) { return button(label + '<span class="box" aria-hidden="true">' + (checked ? '✓' : '') + '</span>', action, 'toggle', 'role="checkbox" aria-checked="' + checked + '"'); }
+function reviewFlow() {
+    if (state.step === 'chat')
+        return '<div class="smallrow"><h2>Private messages</h2>' + button('Back to reviews', 'review', 'link') + '</div><p class="fine">Only you and AV Meals can see this conversation.</p><div role="log">' + messageList(currentThread(), 'customer') + '</div>' + (state.closed ? '<p class="fine">Conversation closed. Sending a new question lets the business reply again.</p>' : '') + '<form data-form="ask"><label class="formlabel" for="question">Your message</label><textarea id="question" maxlength="600" required placeholder="Ask a question or tell us how we can help…"></textarea><button class="btn primary block">Send message</button></form><p class="fine">Reply alerts are paused. Check this inbox for replies.</p>' + (currentThread() && !state.closed ? button('Close conversation', 'close', 'link') : '');
+    if (state.step === 'phone')
+        return '<div class="smallrow"><h2>Verify your phone</h2>' + button('Back', 'back', 'link') + '</div><div><label class="formlabel" for="phone">Mobile number</label><input class="field" id="phone" readonly value="(661) 555-0142"><p class="fine">This walkthrough uses a sample mobile number.</p></div>' + (state.purpose === 'review' ? toggles() : '') + button('Send demo code', 'code', 'btn primary block');
+    if (state.step === 'code')
+        return '<div class="smallrow"><h2>Verification code</h2>' + button('Back', 'phone', 'link') + '</div><div class="sample"><span class="fine">Sample text to (661) 555-0142</span><p>TapAway verification code</p><p class="number" id="sample-code">' + state.code + '</p></div><form data-form="verify"><label class="formlabel" for="code">Enter the six-digit code above</label><input id="code" class="field" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"><p class="err" role="alert">' + esc(state.error) + '</p><button class="btn primary block">Verify phone</button></form>';
+    if (state.step === 'saved')
+        return '<h2>Customer reviews</h2><div class="sample"><h3>Thanks for your review!</h3><p class="sub">Your review is saved in this preview.</p></div><article class="mutedbox review"><strong>' + state.saved.rating + '/5 · Customer</strong><p>' + esc(state.saved.note || 'Rating only') + '</p></article>' + button('Edit my review', 'edit', 'btn block') + button('Ask a question / My messages', 'chat', 'btn block');
+    const confirm = state.step === 'confirm';
+    let stars = '<div class="stars" role="group" aria-label="Your rating">' + [1, 2, 3, 4, 5].map(s => button(s <= state.rating ? '★' : '☆', 'rate-' + s, s <= state.rating ? 'lit' : '', 'aria-label="' + s + (s === 1 ? ' star' : ' stars') + '" aria-pressed="' + (s === state.rating) + '"')).join('') + '</div>';
+    return '<h2>Customer reviews</h2><p class="sub">' + (state.saved ? 'Your sample review · ' + state.saved.rating + '/5' : 'Be the first to leave a review.') + '</p><div><h3>How was your meal?</h3><p class="fine">Tap a star to rate. Your phone number stays private.</p>' + stars + '</div>' + (state.rating ? '<details ' + (state.expanded ? 'open' : '') + ' id="note-details"><summary>Add a note (optional)</summary><label class="sr" for="review-note">Your feedback</label><textarea id="review-note" maxlength="600" placeholder="Anything you’d like to add?">' + esc(state.note) + '</textarea><p class="fine">Your review will be public.</p></details>' + (confirm ? toggles() + button('Post review', 'post', 'btn primary block') : button('Continue', 'continue', 'btn primary block')) : '') + button('Ask a question / My messages', 'chat', 'btn block');
+}
+function customer() { return '<div class="hub stack"><div class="brand"><img src="' + logo + '" alt="AV Meals logo"><h1>' + profile + '</h1><p class="sub">A healthy food for a wealthy mood.</p></div><section class="card stack" aria-label="Reviews and messages">' + reviewFlow() + '</section><div class="cutoff smallrow"><div><strong>Order cutoff</strong><br>Sunday delivery</div><strong>Fri · 11 PM PT</strong></div><a href="https://avmealpreps.com/" class="button block primary" target="_blank" rel="noopener noreferrer">Visit AV’s website</a><a href="https://avmealpreps.com/subscription" class="button block" target="_blank" rel="noopener noreferrer">Weekly meal plans</a><a href="https://www.instagram.com/a.v.meals/" class="button block" target="_blank" rel="noopener noreferrer">Instagram</a><section class="card stack"><h2>Pickup locations</h2><div>' + locs() + '</div></section></div>'; }
+function overview() { return '<section class="card stack"><h2>One hub, two pickup locations</h2><p class="sub">Manage pickup details and customer conversations for AV Meals.</p><div class="pair">' + button('Edit pickup locations', 'tab-locations', 'btn primary') + button('Customer messages', 'tab-inbox') + '</div><div class="metricgrid"><div class="metric"><strong>2</strong><span class="fine">Pickup locations</span></div><div class="metric"><strong>' + state.threads.length + '</strong><span class="fine">Sample conversations</span></div><div class="metric"><strong>' + (state.saved ? 1 : 0) + '</strong><span class="fine">Sample reviews</span></div></div></section>'; }
+function inbox() {
+    const t = state.threads.find(item => item.id === state.thread);
+    if (t)
+        return '<section class="card stack">' + button('‹ All conversations', 'tab-inbox', 'link') + '<h2>' + esc(t.phone) + '</h2>' + (t.review ? '<article class="mutedbox review"><h3>Customer review · ' + t.review.rating + '/5</h3><p>' + esc(t.review.note || 'Rating only') + '</p></article>' : '') + '<div role="log">' + messageList(t, 'owner') + '</div>' + (t.allow ? '<form data-form="reply"><label class="formlabel" for="reply">Your reply</label><textarea id="reply" maxlength="600" required placeholder="Write a helpful reply…"></textarea><button class="btn primary">Send reply</button></form>' : '<p class="sub">This customer closed the conversation or withdrew permission to follow up.</p>') + '<p class="fine">Replies appear in the customer’s hub inbox. SMS alerts are paused.</p></section>';
+    return '<section class="card stack"><h2>Customer inbox</h2><p class="sub">Private questions and review follow-ups, all in one place.</p><div class="sample"><h3>Reply here. Customers answer in their hub.</h3><p class="sub">Your personal number stays private.</p></div>' + state.threads.map(t => button('<div class="smallrow"><strong>' + esc(t.phone) + '</strong><span class="fine">' + (t.review ? t.review.rating + '/5 review' : 'Question') + (t.unread ? ' · New' : '') + '</span></div><p class="sub">' + esc(t.messages.at(-1)?.body || t.review?.note || 'Permission to follow up on a review') + '</p>', 'thread-' + t.id, 'thread')).join('') + '</section>';
+}
+function locationPanel() {
+    const row = state.locations[state.editing];
+    const editor = row ? '<form data-form="location" class="editing"><h3>Edit location</h3>' + ['Store or location name', 'Street address', 'City, state and ZIP'].map((label, index) => '<label class="formlabel" for="location-' + index + '">' + label + '</label><input class="field" id="location-' + index + '" name="field' + index + '" maxlength="120" value="' + esc(row[index]) + '" required>').join('') + '<div class="pair"><button class="btn primary">Save location</button>' + button('Cancel', 'cancel-location') + '</div></form>' : '';
+    return '<section class="card stack"><h2>Pickup locations</h2><p class="sub">Edit the two pickup locations shown on your hub.</p><div>' + locs(true) + '</div>' + editor + '</section>';
+}
+function offersPanel() {
+    return '<section class="card stack"><h2>Updates &amp; offers</h2><p class="sample">Text sending is paused. You can preview a sample update here.</p><form data-form="draft"><label class="formlabel" for="draft">Prepare a text</label><textarea id="draft" required maxlength="300" placeholder="Write a pickup update…">' + esc(state.draft) + '</textarea><button class="btn">Preview text</button></form>' + (state.draftPreview ? '<div class="mutedbox"><h3>Text preview</h3><p class="review">' + esc(state.draft) + '</p></div>' : '') + '</section>';
+}
+function secondaryPanel(id) {
+    const panels = {
+        links: ['Links', '<p class="sub">Links shown on the AV Meals hub.</p><div class="linkslist"><span class="btn">Visit AV’s website</span><span class="btn">Weekly meal plans</span><span class="btn">Instagram</span></div>'],
+        design: ['Design', '<div class="profile-name"><img src="' + logo + '" alt="AV Meals logo"><div><strong>' + profile + '</strong><p class="sub">A healthy food for a wealthy mood.</p></div></div><p><span class="swatch"></span> Hub color</p>'],
+        info: ['Customer info', '<p class="sub">Sample customer preferences for this session.</p><div class="mutedbox"><p>Review follow-up · ' + (state.saved?.contact ? 'Allowed' : 'No opt-in') + '</p><p>Updates &amp; offers · ' + (state.saved?.offers ? 'Opted in' : 'No opt-in') + '</p></div>'],
+        stats: ['Stats', '<div class="metricgrid"><div class="metric"><strong>' + (state.saved ? 1 : 0) + '</strong><span class="fine">Sample reviews</span></div><div class="metric"><strong>' + state.threads.length + '</strong><span class="fine">Sample conversations</span></div><div class="metric"><strong>0</strong><span class="fine">Texts sent</span></div></div>'],
+        plan: ['Plan', '<p class="sub">The signed-in owner can manage their subscription here. Billing details are private.</p>'],
+        cards: ['Cards', '<p class="sub">The signed-in owner can manage their TapAway cards here.</p>']
+    };
+    const [title, content] = panels[id];
+    return '<section class="card stack"><h2>' + title + '</h2>' + content + '</section>';
+}
+function owner() {
+    const selected = state.ownerTab;
+    const messages = ['inbox', 'offers'].includes(selected);
+    const nav = [['overview', 'Overview'], ['links', 'Links'], ['design', 'Design'], ['locations', 'Locations'], ['info', 'Customer info'], ['inbox', 'Messages'], ['stats', 'Stats'], ['plan', 'Plan'], ['cards', 'Cards']];
+    let body;
+    if (selected === 'overview')
+        body = overview();
+    else if (selected === 'locations')
+        body = locationPanel();
+    else if (messages) {
+        const subnav = [['inbox', 'Customer inbox'], ['offers', 'Updates & offers']].map(([id, label]) => button(label, 'tab-' + id, '', 'aria-current="' + (selected === id) + '"')).join('');
+        body = '<nav class="tabs dsubnav" aria-label="Message sections">' + subnav + '</nav>' + (selected === 'offers' ? offersPanel() : inbox());
+    }
+    else
+        body = secondaryPanel(selected);
+    return '<div class="dhead"><div class="profile-name"><img src="' + logo + '" alt=""><div><h1>' + profile + '</h1><p>tapaway.co/avmeals</p></div></div>' + button('View hub', 'view-hub') + '</div><nav class="dnav" aria-label="Dashboard sections">' + nav.map(([id, label]) => button(label, 'tab-' + id, '', 'aria-current="' + (selected === id || (messages && id === 'inbox')) + '"')).join('') + '</nav>' + body;
+}
+function render(focus) {
+    screen.className = role;
+    screen.innerHTML = role === 'owner' ? owner() : customer();
+    document.getElementById('customer-tab').setAttribute('aria-current', String(role === 'customer'));
+    document.getElementById('owner-tab').setAttribute('aria-current', String(role === 'owner'));
+    if (focus)
+        screen.querySelector(focus)?.focus();
+}
+function switchRole(next) {
+    role = next;
+    // A downloaded copy may be opened in a viewer that restricts history access.
+    try {
+        history.replaceState(null, '', '#' + next);
+    } catch {
+        // The role switch still works without a shareable fragment.
+    }
+    render();
+    window.scrollTo(0, 0);
+}
+document.getElementById('customer-tab').onclick = () => switchRole('customer');
+document.getElementById('owner-tab').onclick = () => switchRole('owner');
+document.getElementById('reset').onclick = () => { state = seed(); switchRole(role); notice('Sample data reset.'); };
+screen.addEventListener('input', e => { if (e.target.id === 'review-note')
+    state.note = e.target.value; });
+screen.addEventListener('toggle', e => { if (e.target.id === 'note-details')
+    state.expanded = e.target.open; }, true);
+screen.addEventListener('click', e => {
+    const action = e.target.closest('button[data-act]')?.dataset.act;
+    if (!action)
+        return;
+    if (action.startsWith('rate-')) {
+        state.rating = Number(action.slice(5));
+        render('[data-act="' + action + '"]');
+        return;
+    }
+    if (action.startsWith('tab-')) {
+        state.ownerTab = action.slice(4);
+        state.thread = null;
+        state.editing = null;
+    }
+    else if (action === 'view-hub') {
+        switchRole('customer');
+        return;
+    }
+    else if (action === 'cancel-location') {
+        state.editing = null;
+    }
+    else if (action.startsWith('location-')) {
+        state.editing = Number(action.slice(9));
+    }
+    else if (action.startsWith('thread-')) {
+        state.thread = action.slice(7);
+        state.threads.find(x => x.id === state.thread).unread = false;
+    }
+    else if (action === 'review' || action === 'back') {
+        state.step = state.saved ? 'saved' : 'review';
+    }
+    else if (action === 'edit') {
+        state.rating = state.saved.rating;
+        state.note = state.saved.note;
+        state.contact = state.saved.contact;
+        state.offers = state.saved.offers;
+        state.step = 'confirm';
+    }
+    else if (action === 'continue') {
+        state.purpose = 'review';
+        state.step = state.verified ? 'confirm' : 'phone';
+    }
+    else if (action === 'chat') {
+        state.purpose = 'chat';
+        state.step = state.verified ? 'chat' : 'phone';
+    }
+    else if (action === 'phone')
+        state.step = 'phone';
+    else if (action === 'code') {
+        const random = new Uint32Array(1);
+        crypto.getRandomValues(random);
+        state.code = String(100000 + random[0] % 900000);
+        state.error = '';
+        state.step = 'code';
+    }
+    else if (action === 'contact' || action === 'offers') {
+        state[action] = !state[action];
+        render('[data-act="' + action + '"]');
+        return;
+    }
+    else if (action === 'post') {
+        state.saved = { rating: state.rating, note: state.note.trim(), contact: state.contact, offers: state.offers };
+        state.step = 'saved';
+        if (state.contact) {
+            const t = addThread();
+            t.allow = true;
+            t.unread = true;
+            t.review = { ...state.saved };
+            state.closed = false;
+        }
+        else if (currentThread()) {
+            currentThread().review = null;
+            if (currentThread().messages.length === 0) {
+                state.threads = state.threads.filter(t => t.id !== 'me');
+            }
+            else if (!currentThread().messages.some(m => m.role === 'customer')) {
+                currentThread().allow = false;
+            }
+        }
+        notice('Sample review saved.');
+    }
+    else if (action === 'close') {
+        state.closed = true;
+        if (currentThread())
+            currentThread().allow = false;
+    }
+    render(action === 'code' ? '#code' : null);
+});
+screen.addEventListener('submit', e => {
+    e.preventDefault();
+    const kind = e.target.dataset.form;
+    if (kind === 'verify') {
+        if (screen.querySelector('#code').value !== state.code) {
+            state.error = 'That code doesn’t match the sample text. Try again.';
+            render('#code');
+            return;
+        }
+        state.verified = true;
+        state.error = '';
+        state.code = '';
+        state.step = state.purpose === 'chat' ? 'chat' : 'confirm';
+        notice('Sample number verified.');
+    }
+    else if (kind === 'location') {
+        const row = Array.from(new FormData(e.target).values(), part => String(part).trim());
+        if (row.length !== 3 || row.some(part => !part))
+            return;
+        state.locations[state.editing] = row;
+        state.editing = null;
+        notice('Sample pickup location saved.');
+    }
+    else if (kind === 'draft') {
+        state.draft = screen.querySelector('#draft').value.trim();
+        state.draftPreview = Boolean(state.draft);
+    }
+    else if (kind === 'ask' || kind === 'reply') {
+        const value = e.target.querySelector('textarea').value.trim();
+        if (!value || Array.from(value).length > 600)
+            return;
+        const t = kind === 'ask' ? addThread() : state.threads.find(item => item.id === state.thread);
+        if (!t || (kind === 'reply' && !t.allow))
+            return;
+        t.messages.push({ role: kind === 'ask' ? 'customer' : 'owner', body: value });
+        if (kind === 'ask') {
+            t.allow = true;
+            t.unread = true;
+            state.closed = false;
+        }
+        notice(kind === 'ask' ? 'Sample question sent.' : 'Sample reply sent.');
+    }
+    render();
+});
+render();
+</script></body></html>
