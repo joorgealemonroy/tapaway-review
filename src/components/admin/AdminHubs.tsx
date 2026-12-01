@@ -148,6 +148,11 @@ export default function AdminHubs() {
             </div>
             <div className="aw-hub-actions flex-wrap">
               {canInviteSubscription(h) && <Button variant="outline" size="sm" onClick={() => setInvitationTarget({ id: h.id, kind: h.kind === "personal" ? "personal" : "restaurant", name: h.name })}>Payment link</Button>}
+              {h.kind === "personal" && (
+                <Link className="aw-small-button" to={`${hubEditPath(h)}&view=owner`}>
+                  Owner dashboard <ArrowUpRight size={15} />
+                </Link>
+              )}
               <Link className="aw-small-button" to={hubEditPath(h)}>
                 Edit hub <ArrowUpRight size={15} />
               </Link>

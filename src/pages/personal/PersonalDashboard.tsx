@@ -209,7 +209,13 @@ const PersonalDashboard = () => {
   const adminViewId = searchParams.get("admin_view_personal") || searchParams.get("admin_view");
   const requestedProfileId = searchParams.get("profile_id");
   const [isAdminView, setIsAdminView] = useState(false);
+  const ownerDashboardView = isAdminView && searchParams.get("view") === "owner";
   const [adminViewName, setAdminViewName] = useState("");
+  const switchTargetParams = (id: string) => {
+    const next = new URLSearchParams(isAdminView ? { admin_view_personal: id } : { profile_id: id });
+    if (ownerDashboardView) next.set("view", "owner");
+    return next;
+  };
   // Why the profile couldn't be loaded. Surfaced instead of a blank screen.
   const [loadError, setLoadError] = useState<string | null>(null);
   // Optional note a rep can attach when submitting a demo for admin review.
@@ -239,7 +245,7 @@ const PersonalDashboard = () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
         // Not authenticated - redirect to auth page, NOT signup
-        navigate("/auth?redirect=/dashboard");
+        navigate("/auth?redirect=" + encodeURIComponent("/dashboard" + window.location.search), { replace: true });
         return;
       }
 
@@ -263,8 +269,8 @@ const PersonalDashboard = () => {
       // Admin impersonation: load a specific profile by ID
       if (adminViewIdLocal) {
 
-        const { data: isAdminData } = await supabase.rpc("is_admin");
-        if (isAdminData) {
+        const { data: isAdminData, error: roleError } = await supabase.rpc("is_admin");
+        if (isAdminData === true) {
 
           const { data: profileData, error: profileError } = await supabase
             .from("personal_profiles")
@@ -334,6 +340,10 @@ const PersonalDashboard = () => {
           setLoading(false);
           return;
         }
+        setProfile(null);
+        setIsAdminView(false);
+        setLoadError(roleError ? "We couldn’t verify admin access. Please try again." : "Admin access is required to view this dashboard.");
+        return;
       }
 
       // Fetch all profiles for this user (multi-profile support)
@@ -1004,7 +1014,7 @@ const PersonalDashboard = () => {
     <div className="customer-workspace min-h-screen bg-background overflow-x-hidden max-w-full">
       {showConfetti && <ConfettiEffect onComplete={() => setShowConfetti(false)} />}
       {isAdminView && (
-        <AdminViewBanner name={adminViewName} backTo="/admin/personal-accounts" />
+        <AdminViewBanner name={adminViewName} backTo={ownerDashboardView ? "/admin?section=accounts" : "/admin/personal-accounts"} />
       )}
 
       {/* Rep-demo editing banner */}
@@ -1368,9 +1378,7 @@ const PersonalDashboard = () => {
                     <DropdownMenuItem
                       key={p.id}
                       onClick={() => {
-                        const next = new URLSearchParams(
-                          isAdminView ? { admin_view_personal: p.id } : { profile_id: p.id }
-                        );
+                        const next = switchTargetParams(p.id);
                         setSearchParams(next);
                         setLoading(true);
                         loadData(next);
@@ -1488,7 +1496,7 @@ const PersonalDashboard = () => {
 
           {/* SMS Marketing Tab */}
           <TabsContent value="sms" className="space-y-4">
-            {hasManagedLocations ? <LocationSmsMarketingTab key={profile.id} profileId={profile.id} username={profile.username} businessName={profile.full_name} pickupMode={hasPickupLocations} /> : <SmsMarketingTab profileId={profile.id} />}
+            {hasManagedLocations ? <LocationSmsMarketingTab key={profile.id} profileId={profile.id} username={profile.username} businessName={profile.full_name} pickupMode={hasPickupLocations} readOnlyInbox={ownerDashboardView} /> : <SmsMarketingTab profileId={profile.id} />}
           </TabsContent>
 
           {/* Analytics Tab */}
@@ -1607,9 +1615,7 @@ const PersonalDashboard = () => {
         allProfiles={allProfiles.map(p => ({ id: p.id, username: p.username }))}
         activeProfileId={profile.id}
         onSwitchProfile={(profileId) => {
-          const next = new URLSearchParams(
-            isAdminView ? { admin_view_personal: profileId } : { profile_id: profileId }
-          );
+          const next = switchTargetParams(profileId);
           setSearchParams(next);
           setLoading(true);
           loadData(next);
