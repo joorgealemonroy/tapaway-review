@@ -35,7 +35,7 @@ const pass = async (name, work) => { await work(); console.log('PASS ' + name); 
       assert.ok(start >= 0); await pg.exec(source.slice(start, source.indexOf('$$;', start) + 3));
       if (name.startsWith('guard_') || name.startsWith('throttle_')) await pg.exec(`CREATE TRIGGER fixture_${name} BEFORE INSERT ON personal_email_captures FOR EACH ROW EXECUTE FUNCTION ${name}()`);
     }
-    for (const file of ['20261112060000_profile_locations_and_sms.sql', '20261123050000_profile_reviews.sql', '20261123060000_verified_profile_reviews.sql', '20261128190000_profile_customer_inbox.sql', '20261128190100_preserve_prior_sms_stop.sql','20261128230000_profile_hub_conversations.sql','20261201000100_profile_review_verify.sql','20261201000200_hub_only_review_consent.sql']) await pg.exec(read('supabase/migrations/' + file));
+    for (const file of ['20261112060000_profile_locations_and_sms.sql', '20261123050000_profile_reviews.sql', '20261123060000_verified_profile_reviews.sql', '20261128190000_profile_customer_inbox.sql', '20261128190100_preserve_prior_sms_stop.sql','20261128230000_profile_hub_conversations.sql','20261201000100_profile_review_verify.sql','20261201000200_hub_only_review_consent.sql','20261201000300_hub_reply_alert_preferences.sql']) await pg.exec(read('supabase/migrations/' + file));
     assert.equal(read('supabase/migrations/20261123060000_verified_profile_reviews.sql'), read('drizzle/migrations/0053_verified_profile_reviews.sql'));
     const a = uid(10), b = uid(11), off = uid(12), noSms = uid(13), owner = uid(1);
     for (const id of [a, b, off, noSms]) {
@@ -45,7 +45,7 @@ const pass = async (name, work) => { await work(); console.log('PASS ' + name); 
     }
 
     const parameters = {
-      get_profile_review_verify_settings: ['p_profile_id'],
+      get_profile_review_delivery_settings: ['p_profile_id'],
       prepare_profile_review_code_check: ['p_profile_id','p_challenge_id','p_code_hash','p_verification_id','p_token_hash'],
       complete_managed_review_code: ['p_profile_id','p_challenge_id','p_verify_sid','p_code_hash','p_verification_id','p_token_hash'],
       mark_managed_review_code_sent: ['p_profile_id','p_challenge_id','p_account_sid','p_service_sid','p_verify_sid'],
@@ -100,6 +100,7 @@ const pass = async (name, work) => { await work(); console.log('PASS ' + name); 
           for (const table of ['profile_review_identities','profile_review_challenges','profile_review_sessions','profile_review_writes','profile_review_otp_suppressions']) await assert.rejects(()=>pg.query(`SELECT * FROM ${table}`),/permission denied/);
           await assert.rejects(()=>pg.query('SELECT submit_profile_review($1,5,NULL,$2,$3)',[a,uid(30),uid(31)]),/permission denied/);
           await assert.rejects(()=>pg.query('SELECT get_profile_review_session($1,$2)',[a,'a'.repeat(64)]),/permission denied/);
+          await assert.rejects(()=>pg.query('SELECT get_profile_review_delivery_settings($1)',[a]),/permission denied/);
         } finally { await pg.exec('RESET ROLE'); }
       }
       await assert.rejects(()=>pg.query('SELECT submit_profile_review($1,5,NULL,$2,$3)',[a,uid(30),uid(31)]),/Verify your phone/);
@@ -377,6 +378,13 @@ const pass = async (name, work) => { await work(); console.log('PASS ' + name); 
     await pass('Hub-only contact permission supports private replies without enrolling in SMS', async () => {
       const reviewer = await identity();
       await require('./check-hub-only-consent.cjs').runHubOnlyConsent({pg, profileId:a, tokenHash:hash(reviewer.token)});
+    });
+    assert.equal(read('drizzle/migrations/0059_hub_reply_alert_preferences.sql'), read('supabase/migrations/20261201000300_hub_reply_alert_preferences.sql'));
+    const replyAlertReviewer = await identity();
+    const legacyAlertReviewer = await identity(await makeState());
+    await require('./check-reply-alert-preferences.cjs')({
+      pg, profileId:a, otherProfileId:b, state:s, reviewer:replyAlertReviewer,
+      legacyReviewer:legacyAlertReviewer, hubThread, webSend, pass,
     });
     console.log(`${checks} verified-review checks passed. No real messages or network access.`);
   } finally { await pg.close(); }

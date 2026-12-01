@@ -36,6 +36,12 @@ export interface ReviewSmsConfig {
   frequencyText: string;
 }
 
+export interface ReviewReplyAlertsConfig {
+  deliveryAvailable: boolean;
+  consentVersion: 4;
+  consentText: string;
+}
+
 export interface ReviewConfig {
   enabled: boolean;
   phoneVerification: true;
@@ -44,6 +50,7 @@ export interface ReviewConfig {
   otpConsentVersion: number;
   otpConsentText: string;
   sms: ReviewSmsConfig | null;
+  replyAlerts?: ReviewReplyAlertsConfig | null;
   contact?: { channel?: "sms" | "hub"; available: boolean; brandName: string; consentVersion: number; consentText: string;
     smsAvailable: boolean; senderNumber: string | null; termsUrl: string; privacyUrl: string } | null;
 }

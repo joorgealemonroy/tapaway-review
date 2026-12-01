@@ -45,14 +45,26 @@ async function fixture(){
  await pass('Hub reply persists without SMS setup; alerts only use TapAway and omit private message content',async()=>{
   const offline=await fixture();offline.hub=true;delete offline.env.TWILIO_AUTH_TOKEN;
   const saved=await offline.call({message:'Private customer detail'});assert.equal(saved.status,200);assert.equal(saved.body.status,'sent');assert.equal(saved.body.notificationStatus,'unavailable');assert.equal(offline.sends.length,0);
-  const s=await fixture();s.hub=true;s.env.HUB_REPLY_NOTIFICATIONS_ENABLED='true';
+  const s=await fixture();s.hub=true;s.env.TAPAWAY_SMS_SENDER_MODE='platform_only';s.env.HUB_REPLY_NOTIFICATIONS_ENABLED='true';
   const result=await s.call({message:'Private customer detail',to:'+12025559999',from:'+12025559999'});assert.equal(result.body.notificationStatus,'accepted');assert.equal(s.sends.length,1);assert.equal(s.sends[0].get('From'),s.env.TWILIO_FROM_NUMBER);assert.equal(s.sends[0].get('To'),'+16615550123');
   assert.match(s.sends[0].get('Body'),/^TapAway:/);assert.match(s.sends[0].get('Body'),/https:\/\/tapaway.co\/avmeals\?messages=1/);assert.ok(!s.sends[0].get('Body').includes('Private customer detail'));
   assert.equal((await s.call()).body.duplicate,true);assert.equal(s.sends.length,1);
  });
+ await pass('A reply saved during legacy operation cannot use the unprepared shared sender', async () => {
+   for (const mode of [undefined, 'legacy', 'unknown']) {
+     const s = await fixture();
+     s.hub = true;
+     s.env.HUB_REPLY_NOTIFICATIONS_ENABLED = 'true';
+     if (mode !== undefined) s.env.TAPAWAY_SMS_SENDER_MODE = mode;
+     const result = await s.call();
+     assert.equal(result.body.status, 'sent');
+     assert.equal(result.body.notificationStatus, 'unavailable');
+     assert.equal(s.sends.length, 0);
+   }
+ });
  await pass('Failed or uncertain reply alerts never lose the hub reply or automatically resend',async()=>{
   for(const mode of ['timeout','providerStop','revoked']){
-    const s=await fixture();s.hub=true;s.env.HUB_REPLY_NOTIFICATIONS_ENABLED='true';s.timeout=mode==='timeout';s.providerStop=mode==='providerStop';s.allowed=mode!=='revoked';
+    const s=await fixture();s.hub=true;s.env.TAPAWAY_SMS_SENDER_MODE='platform_only';s.env.HUB_REPLY_NOTIFICATIONS_ENABLED='true';s.timeout=mode==='timeout';s.providerStop=mode==='providerStop';s.allowed=mode!=='revoked';
     const result=await s.call();assert.equal(result.body.status,'sent');assert.equal(result.body.notificationStatus,mode==='timeout'?'unconfirmed':mode==='providerStop'?'failed':'suppressed');
     if(mode==='providerStop')assert.ok(s.rpcCalls.some(c=>c.name==='set_profile_platform_sms_stop'&&c.args.p_stop===true));
     const sent=s.sends.length;await s.call();assert.equal(s.sends.length,sent);

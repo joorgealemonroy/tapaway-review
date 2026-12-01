@@ -1,5 +1,6 @@
 /** Platform notification only: never includes private conversation text or bearer links. */
 export function hubNotificationSender(): string | null {
+  if (Deno.env.get("TAPAWAY_SMS_SENDER_MODE") !== "platform_only") return null;
   const from = Deno.env.get("TWILIO_FROM_NUMBER") || "";
   return Deno.env.get("HUB_REPLY_NOTIFICATIONS_ENABLED") === "true" && /^\+[1-9]\d{7,14}$/.test(from)
     && Deno.env.get("LOVABLE_API_KEY") && Deno.env.get("TWILIO_API_KEY") && Deno.env.get("TWILIO_AUTH_TOKEN") ? from : null;
