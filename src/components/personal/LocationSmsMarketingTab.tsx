@@ -16,11 +16,11 @@ interface Props { profileId: string; username: string; businessName?: string; pi
 const MAX_LEN = 160;
 type CampaignType = "restock" | "ordering" | "offers";
 
-export default function LocationSmsMarketingTab(props: Props) {
+export default function LocationSmsMarketingTab({ readOnlyInbox = false, ...props }: Props & { readOnlyInbox?: boolean }) {
   if (!props.pickupMode) return <LocationSmsCampaigns {...props} />;
   return <Tabs defaultValue="inbox" className="space-y-4">
     <TabsList className="grid w-full grid-cols-2"><TabsTrigger value="inbox">Customer inbox</TabsTrigger><TabsTrigger value="updates">Updates & offers</TabsTrigger></TabsList>
-    <TabsContent value="inbox"><CustomerInbox key={props.profileId} profileId={props.profileId} /></TabsContent>
+    <TabsContent value="inbox"><CustomerInbox key={props.profileId} profileId={props.profileId} readOnly={readOnlyInbox} /></TabsContent>
     <TabsContent value="updates"><LocationSmsCampaigns {...props} /></TabsContent>
   </Tabs>;
 }

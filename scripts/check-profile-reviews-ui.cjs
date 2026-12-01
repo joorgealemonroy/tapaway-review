@@ -70,7 +70,7 @@ async function compile(file, feed = false) {
     react: 'module.exports=globalThis.__react;',
     '@tanstack/react-query': 'export const useQuery=()=>globalThis.__config;export const useInfiniteQuery=()=>globalThis.__feed;',
     '@/integrations/supabase/client': 'export const supabase=globalThis.__db;',
-    'lucide-react': 'export const CheckCircle2="svg",ChevronDown="svg",Loader2="svg",Star="svg",ShieldCheck="svg",MessageSquare="svg",Check="svg",ArrowLeft="svg",Send="svg";',
+    'lucide-react': 'export const CheckCircle2="svg",ChevronDown="svg",Loader2="svg",Star="svg",ShieldCheck="svg",MessageSquare="svg",Check="svg",ArrowLeft="svg",Send="svg",MoreHorizontal="svg";',
     ...(feed ? { './PhoneVerifiedReviewForm': 'export const PhoneVerifiedReviewForm="review-form";' } : {}),
   };
   const output = await build({ entryPoints: [path.join(root, file)], bundle: true, write: false, format: 'cjs', jsx: 'transform',
@@ -88,7 +88,9 @@ function fixture(source, options = {}) {
     window: { location: {search:""}, setInterval: () => 1, clearInterval() {}, localStorage: { getItem: k => storage.get(k), setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) } } });
   context.module = { exports: {} }; context.exports = context.module.exports; new vm.Script(source).runInContext(context);
   const Component = options.conversation ? context.module.exports.default : options.feed ? context.module.exports.CustomerReviews : context.module.exports.PhoneVerifiedReviewForm;
-  life.render(() => Component({ profileId, token, hubOnly: !!options.hubOnly, onExpired() {}, onBack() {}, isPreview: !!options.isPreview, onSaved: async () => { saved++; return true; } }));
+  let messageMode = false;
+  const onMessageModeChange = value => { messageMode = value; };
+  life.render(() => Component({ profileId, token, messageMode, onMessageModeChange, onChangeNumber() {}, hubOnly: !!options.hubOnly, onExpired() {}, onBack() {}, isPreview: !!options.isPreview, onSaved: async () => { saved++; return true; } }));
   return { life, requests, storage, configQuery, get saved() { return saved; } };
 }
 async function verify(f, own = null) {
@@ -290,8 +292,19 @@ async function verify(f, own = null) {
     const data = { success: true, brandName: 'AV Meals', messages: [], notifications: false, reviewContact: true, closed: false };
     const f = fixture(source, { config: data, conversation: true, hubOnly: true });
     assert.equal(button(f, 'Text me when they reply'), undefined);
+    assert.equal(button(f, 'Close conversation'), undefined);
+    assert.match(text(f.life.read()), /Replies will appear here/);
+    assert.ok(button(f, 'Back to reviews'));
+    assert.equal(button(f, 'Conversation options').props['aria-expanded'], false);
+    button(f, 'Conversation options').props.onClick();
     assert.ok(button(f, 'Close conversation'));
-    assert.match(text(f.life.read()), /Come back to My messages/);
+    assert.ok(button(f, 'Use a different number'));
+    assert.equal(button(f, 'Text me when they reply'), undefined);
+    button(f, 'Conversation options').props.onClick();
+    assert.equal(button(f, 'Send message').props.disabled, true);
+    find(f.life.read(), 'textarea').props.onChange({ target: { value: 'x'.repeat(601) } });
+    assert.equal(button(f, 'Send message').props.disabled, true);
+    assert.match(text(f.life.read()), /601\/600/);
     find(f.life.read(), 'textarea').props.onChange({ target: { value: 'Can I pick up at noon?' } });
     submit(f);
     const req = f.requests.at(-1);

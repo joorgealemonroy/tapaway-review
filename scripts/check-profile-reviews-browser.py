@@ -197,7 +197,7 @@ async def mount(browser, data, width=390, reviews=None, own_review=None, fail_on
     page = await context.new_page()
     page.on('pageerror', lambda error: state['errors'].append(str(error)))
     await page.goto(BASE + '/avmeals' + suffix)
-    await page.get_by_role('heading', name='Customer reviews', exact=True).wait_for()
+    await page.get_by_role('heading', name='My messages' if suffix == '?messages=1' else 'Customer reviews', exact=True).wait_for()
     await page.get_by_role('heading', name='Pickup locations', exact=True).wait_for()
     return context, page, state
 
@@ -469,6 +469,10 @@ async def run():
         await page.get_by_role('button', name='Verify phone', exact=True).click()
         chat = page.get_by_role('region', name='Private conversation', exact=True)
         await chat.get_by_role('textbox', name='Your message', exact=True).fill('Can I pick up at the Bakersfield location?')
+        assert await page.get_by_role('button', name='Back to reviews', exact=True).count() == 1
+        assert await page.get_by_role('heading', name='Customer reviews', exact=True).count() == 0
+        assert await chat.get_by_role('checkbox', name='Text me when they reply', exact=True).count() == 0
+        await chat.get_by_role('button', name='Conversation options').click()
         alerts = chat.get_by_role('checkbox', name='Text me when they reply', exact=True)
         assert not await alerts.is_checked()
         await alerts.click()
@@ -483,9 +487,13 @@ async def run():
         assert not state['writes'] and not state['marketing_subscriptions'], 'Questions are independent of reviews and offers'
         assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         await page.screenshot(path=str(OUTPUT / 'avmeals-private-conversation-mobile.png'), full_page=True)
+        await chat.get_by_role('button', name='Conversation options').click()
         await chat.get_by_role('button', name='Close conversation and turn off alerts', exact=True).click()
         await chat.get_by_text('You closed this conversation.', exact=False).wait_for()
         assert state['notifications'] is False
+        await chat.get_by_role('button', name='Back to reviews', exact=True).click()
+        await page.get_by_role('heading', name='Customer reviews', exact=True).wait_for()
+        assert await page.get_by_role('region', name='Private conversation').count() == 0
         await assert_private_phone(page, state)
         await context.close()
         print('PASS notification link opens verified private messages, supports reply alerts, reloads safely and closes without marketing signup')

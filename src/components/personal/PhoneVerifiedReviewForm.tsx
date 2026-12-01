@@ -1,4 +1,4 @@
-import HubConversation from "./HubConversation";
+import HubConversation, { ConversationHeader } from "./HubConversation";
 import { useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, ChevronDown, Loader2, ShieldCheck, Star, MessageSquare, Check } from "lucide-react";
@@ -7,7 +7,7 @@ import { getSafeExternalUrl } from "@/lib/sanitizeUrl";
 import { PROFILE_REVIEW_COMMENT_MAX_LENGTH, type ReviewCodeResponse, type ReviewConfig, type ReviewSaveResponse, type ReviewSession, type ReviewSmsStatus } from "@/lib/profileReviews";
 import { clearReviewSession, normalizeReviewPhone, persistReviewSession, readReviewSessionToken, requestProfileReview, ReviewRequestError, validReview, validReviewSession } from "@/lib/profileReviewClient";
 
-interface Props { profileId: string; accentColor?: string | null; isPreview?: boolean; onSaved: () => Promise<boolean>; }
+interface Props { profileId: string; accentColor?: string | null; isPreview?: boolean; messageMode: boolean; onMessageModeChange: (value: boolean) => void; onSaved: () => Promise<boolean>; }
 type VerifiedSession = ReviewSession & { token: string };
 type Step = "compose" | "phone" | "code" | "verified" | "saved";
 const SCORES = [1, 2, 3, 4, 5] as const;
@@ -15,9 +15,8 @@ const COMMENT_LIMIT = PROFILE_REVIEW_COMMENT_MAX_LENGTH;
 const inputClass = "w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-base leading-relaxed text-gray-900 placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-emerald-700 disabled:opacity-60";
 
 /** Phone verification identifies the review editor, independently of optional offers. */
-export function PhoneVerifiedReviewForm({ profileId, accentColor, isPreview = false, onSaved }: Props) {
+export function PhoneVerifiedReviewForm({ profileId, accentColor, isPreview = false, messageMode, onMessageModeChange, onSaved }: Props) {
   const id = useId();
-  const [messageMode, setMessageMode] = useState(() => new URLSearchParams(window.location.search).get("messages") === "1");
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState("");
   const [noteExpanded, setNoteExpanded] = useState(false);
@@ -27,7 +26,7 @@ export function PhoneVerifiedReviewForm({ profileId, accentColor, isPreview = fa
   const [contactStatus, setContactStatus] = useState<string>("not_requested");
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
-  const [step, setStep] = useState<Step>(() => new URLSearchParams(window.location.search).get("messages") === "1" ? "phone" : "compose");
+  const [step, setStep] = useState<Step>(() => messageMode ? "phone" : "compose");
   const [editIntent, setEditIntent] = useState(false);
   const [challenge, setChallenge] = useState<ReviewCodeResponse | null>(null);
   const [session, setSession] = useState<VerifiedSession | null>(null);
@@ -69,6 +68,13 @@ export function PhoneVerifiedReviewForm({ profileId, accentColor, isPreview = fa
   const privacyUrl = getSafeExternalUrl(sms?.privacyUrl);
   const offersAvailable = !!(sms?.available && sms.consentText && sms.consentVersion > 0
     && termsUrl?.startsWith("https://") && privacyUrl?.startsWith("https://"));
+  useEffect(() => {
+    if (messageMode && config && (!hubChat || contact?.available !== true)) {
+      onMessageModeChange(false);
+      setStep("compose");
+    }
+  }, [messageMode, config, hubChat, contact?.available, onMessageModeChange]);
+
   const canVerify = config?.enabled === true && config.phoneVerification === true && config.verificationAvailable === true
     && config.otpConsentVersion > 0 && typeof config.otpConsentText === "string" && config.otpConsentText.trim().length > 0;
   const resendWait = Math.max(0, Math.ceil((resendAt - clock) / 1000));
@@ -214,12 +220,12 @@ export function PhoneVerifiedReviewForm({ profileId, accentColor, isPreview = fa
 
   const openMessages = () => {
     if (isPreview || busy || restoring) return;
-    setMessageMode(true); setError(null); setNotice(null); setStep(session ? "verified" : challenge ? "code" : "phone");
+    onMessageModeChange(true); setError(null); setNotice(null); setStep(session ? "verified" : challenge ? "code" : "phone");
   };
-  const backToReview = () => { setMessageMode(false); setStep(session?.review ? "saved" : "compose"); setError(null); };
+  const backToReview = () => { onMessageModeChange(false); setStep(session?.review ? "saved" : "compose"); setError(null); };
   const continueReview = () => {
     if (isPreview || busy || restoring || rating < 1 || characterCount > COMMENT_LIMIT) return;
-    setMessageMode(false); setError(null); setNotice(null);
+    onMessageModeChange(false); setError(null); setNotice(null);
     setStep(session ? "verified" : challenge ? "code" : "phone");
   };
   const editDraft = () => {
@@ -256,14 +262,15 @@ export function PhoneVerifiedReviewForm({ profileId, accentColor, isPreview = fa
   </div>;
 
   if (config?.enabled === false) return null;
-  return <div className="mt-4" id="hub-private-conversation">
-    {restoring && <p className="mb-3 flex items-center gap-2 text-xs text-gray-500" role="status"><Loader2 className="h-3.5 w-3.5 animate-spin" />Checking your saved review…</p>}
-    {session && <div className="mb-3 flex flex-wrap items-center justify-between gap-1">
+  return <div className={messageMode ? "min-w-0" : "mt-4"} id="hub-private-conversation">
+    {messageMode && !(hubChat && session) && <ConversationHeader brandName={contact?.brandName} busy={busy} onBack={backToReview} />}
+    {restoring && <p className="mb-3 flex items-center gap-2 text-xs text-gray-500" role="status"><Loader2 className="h-3.5 w-3.5 animate-spin" />{messageMode ? "Opening your messages…" : "Checking your saved review…"}</p>}
+    {session && !messageMode && <div className="mb-3 flex flex-wrap items-center justify-between gap-1">
       <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800"><ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />Phone verified</span>
       <button type="button" disabled={busy || isPreview} onClick={changeNumber} className="min-h-9 text-xs text-gray-500 underline underline-offset-2">Use a different number</button>
     </div>}
 
-    {hubChat && messageMode && session ? <HubConversation key={session.token} profileId={profileId} token={session.token} hubOnly={hubOnly} onBack={conversation => {
+    {hubChat && messageMode && session ? <HubConversation key={session.token} profileId={profileId} token={session.token} hubOnly={hubOnly} brandName={contact?.brandName} onChangeNumber={changeNumber} onBack={conversation => {
       if (typeof conversation?.reviewContact === "boolean") {
         setSession({ ...session, contactConsent: conversation.reviewContact, replyAlerts: conversation.notifications });
         setContactStatus(conversation.reviewContact ? "allowed" : "off");
@@ -351,8 +358,8 @@ export function PhoneVerifiedReviewForm({ profileId, accentColor, isPreview = fa
       {error && <p className="mt-3 text-sm text-red-700" role="alert">{error}</p>}
       {!messageMode && !session && !editIntent && step === "compose" && rating === 0 && <button type="button" onClick={editReview} disabled={isPreview || busy || restoring} className="mt-2 min-h-11 text-xs font-medium text-gray-600 underline underline-offset-2">Edit my review</button>}
     </>}
-    {contactAvailable && <div className="mt-4 border-t border-gray-100 pt-3">
-      {hubChat ? <button type="button" onClick={messageMode ? backToReview : openMessages} disabled={isPreview || busy || restoring} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-900 disabled:opacity-60"><MessageSquare className="h-4 w-4" aria-hidden="true" />{messageMode ? "Back to reviews" : "Ask a question / My messages"}</button> : businessSmsNumber && !isPreview ? <a href={`sms:${businessSmsNumber}`} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-900"><MessageSquare className="h-4 w-4" aria-hidden="true" />Ask a question by text</a>
+    {contactAvailable && !messageMode && <div className="mt-4 border-t border-gray-100 pt-3">
+      {hubChat ? <button type="button" onClick={openMessages} disabled={isPreview || busy || restoring} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-900 disabled:opacity-60"><MessageSquare className="h-4 w-4" aria-hidden="true" />Ask a question / My messages</button> : businessSmsNumber && !isPreview ? <a href={`sms:${businessSmsNumber}`} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-900"><MessageSquare className="h-4 w-4" aria-hidden="true" />Ask a question by text</a>
         : <p className="text-center text-xs text-gray-500">Questions? Business texting will be available here soon.</p>}
     </div>}
   </div>;

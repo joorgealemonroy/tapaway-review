@@ -71,7 +71,7 @@ const Dashboard = () => {
     
     // Otherwise, check what accounts the user has
     if (authLoading) return;
-    if (!user) { navigate("/auth?redirect=/dashboard", { replace: true }); return; }
+    if (!user) { navigate("/auth?redirect=" + encodeURIComponent("/dashboard" + window.location.search), { replace: true }); return; }
     let cancelled = false;
     setRouteDecision("checking");
     const decide = async () => {
