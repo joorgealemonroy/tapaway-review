@@ -67,7 +67,7 @@ const Privacy = () => {
           <div id="customer-conversations" className="mt-5 scroll-mt-24 space-y-3 border-t border-primary/20 pt-5 text-sm text-foreground">
             <h3 className="text-lg font-semibold">Private hub conversations and TapAway alerts</h3>
             <p>On participating hubs, you can send a private question or separately allow a business to follow up about your review. The business replies in its TapAway dashboard, and you read and answer inside that hub. Conversations are visible to you, the authorized business team, and authorized TapAway support; they are not public reviews.</p>
-            <p>Optional reply alerts come from TapAway’s number and contain a link to the hub, without the private reply or an access token. Verify the same mobile number when opening a conversation on a new device or after your session expires. Turning on reply alerts does not subscribe you to offers. Updates and offers require their own separate opt-in.</p>
+            <p>Where reply alerts are available, optional text alerts come from TapAway’s number and contain a link to the hub, without the private reply or an access token. Verify the same mobile number when opening a conversation on a new device or after your session expires. Turning on reply alerts does not subscribe you to offers. Updates and offers require their own separate opt-in. When the contact option offers replies only inside the hub, return to My messages to read them. That permission applies only to the conversation in the hub.</p>
             <p>You can turn off reply alerts or close a conversation in the hub. Reply STOP to stop texts from TapAway’s number, including reply alerts and updates sent through that number. Your conversation remains accessible in the hub. Reply HELP for help or contact tap@tapaway.co. Message frequency varies; message and data rates may apply. Consent is optional and is not a condition of purchase or leaving a review.</p>
           </div>
           <div id="review-verification" className="mt-5 scroll-mt-24 space-y-3 border-t border-primary/20 pt-5 text-sm text-foreground">
@@ -82,7 +82,7 @@ const Privacy = () => {
               Requesting or entering a security code does not add you to a marketing list. If you
               separately select the business’s offers checkbox, we save your verified number in that
               business’s subscriber list and record the consent wording, version, time, and source.
-              We use messaging service providers to deliver the texts you request. You can stop
+              On hubs using Twilio Verify, we share your mobile number with Twilio to deliver the code and check the code you enter. You can stop
               promotional messages by replying STOP; that does not remove your public review.
             </p>
             <p>
@@ -102,7 +102,7 @@ const Privacy = () => {
               Message frequency varies and message and data rates may apply. Contact permission
               is not required to leave a review or make a purchase.
             </p>
-            <p className="text-xs text-muted-foreground">Review verification privacy details updated November 28, 2026.</p>
+            <p className="text-xs text-muted-foreground">Review verification privacy details updated December 1, 2026.</p>
           </div>
         </div>
 

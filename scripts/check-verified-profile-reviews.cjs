@@ -35,7 +35,7 @@ const pass = async (name, work) => { await work(); console.log('PASS ' + name); 
       assert.ok(start >= 0); await pg.exec(source.slice(start, source.indexOf('$$;', start) + 3));
       if (name.startsWith('guard_') || name.startsWith('throttle_')) await pg.exec(`CREATE TRIGGER fixture_${name} BEFORE INSERT ON personal_email_captures FOR EACH ROW EXECUTE FUNCTION ${name}()`);
     }
-    for (const file of ['20261112060000_profile_locations_and_sms.sql', '20261123050000_profile_reviews.sql', '20261123060000_verified_profile_reviews.sql', '20261128190000_profile_customer_inbox.sql', '20261128190100_preserve_prior_sms_stop.sql','20261128230000_profile_hub_conversations.sql']) await pg.exec(read('supabase/migrations/' + file));
+    for (const file of ['20261112060000_profile_locations_and_sms.sql', '20261123050000_profile_reviews.sql', '20261123060000_verified_profile_reviews.sql', '20261128190000_profile_customer_inbox.sql', '20261128190100_preserve_prior_sms_stop.sql','20261128230000_profile_hub_conversations.sql','20261201000100_profile_review_verify.sql','20261201000200_hub_only_review_consent.sql']) await pg.exec(read('supabase/migrations/' + file));
     assert.equal(read('supabase/migrations/20261123060000_verified_profile_reviews.sql'), read('drizzle/migrations/0053_verified_profile_reviews.sql'));
     const a = uid(10), b = uid(11), off = uid(12), noSms = uid(13), owner = uid(1);
     for (const id of [a, b, off, noSms]) {
@@ -45,6 +45,10 @@ const pass = async (name, work) => { await work(); console.log('PASS ' + name); 
     }
 
     const parameters = {
+      get_profile_review_verify_settings: ['p_profile_id'],
+      prepare_profile_review_code_check: ['p_profile_id','p_challenge_id','p_code_hash','p_verification_id','p_token_hash'],
+      complete_managed_review_code: ['p_profile_id','p_challenge_id','p_verify_sid','p_code_hash','p_verification_id','p_token_hash'],
+      mark_managed_review_code_sent: ['p_profile_id','p_challenge_id','p_account_sid','p_service_sid','p_verify_sid'],
       get_profile_review_config: ['p_profile_id'],
       profile_hub_customer_action: ['p_profile_id','p_token_hash','p_action','p_body','p_request_id','p_notify','p_consent_version','p_user_agent'],
       create_profile_review_challenge: ['p_profile_id','p_phone','p_challenge_id','p_code_hash','p_otp_consent','p_otp_consent_version','p_user_agent'],
@@ -368,6 +372,11 @@ const pass = async (name, work) => { await work(); console.log('PASS ' + name); 
       assert.equal((await pg.query("SELECT profile_location_sms_recipient_allowed($1,$2,'offers',NULL,'+12025550180') ok",[a,webReviewer.phone])).rows[0].ok,true);
       await pg.query('SELECT set_profile_platform_sms_stop($1,true)',[webReviewer.phone]);
       assert.equal((await pg.query("SELECT profile_location_sms_recipient_allowed($1,$2,'offers',NULL,'+12025550180') ok",[a,webReviewer.phone])).rows[0].ok,false);
+    });
+    await require('./check-managed-review-verify.cjs').runManagedVerify({pg,profileId:a,otherProfile:b,makeState,nextPhone,pass});
+    await pass('Hub-only contact permission supports private replies without enrolling in SMS', async () => {
+      const reviewer = await identity();
+      await require('./check-hub-only-consent.cjs').runHubOnlyConsent({pg, profileId:a, tokenHash:hash(reviewer.token)});
     });
     console.log(`${checks} verified-review checks passed. No real messages or network access.`);
   } finally { await pg.close(); }

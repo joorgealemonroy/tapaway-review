@@ -40,6 +40,7 @@ export interface ReviewConfig {
   enabled: boolean;
   phoneVerification: true;
   verificationAvailable: boolean;
+  verificationProvider?: "twilio_verify" | "tapaway";
   otpConsentVersion: number;
   otpConsentText: string;
   sms: ReviewSmsConfig | null;
@@ -62,6 +63,7 @@ export interface ReviewSession {
   maskedPhone: string;
   review: PublicProfileReview | null;
   contactConsent?: boolean;
+  replyAlerts?: boolean;
 }
 
 export type ReviewSmsStatus = "not_requested" | "subscribed" | "already_subscribed" | "unavailable" | "suppressed" | "consent_changed";

@@ -38,6 +38,7 @@ function state(mode = 'platform_only') {
 }
 async function load(file,s) {
   const result=await build({entryPoints:[path.join(root,file)],bundle:true,platform:'node',format:'cjs',write:false,plugins:[{name:'isolated-sms-cutover',setup(b){
+    b.onResolve({filter:/^npm:libphonenumber-js@1\.13\.17\/max$/}, () => ({path:require.resolve('libphonenumber-js/max')}));
     b.onResolve({filter:/^https:\/\/esm.sh\/@supabase\/supabase-js/},()=>({path:'db',namespace:'fixture'}));
     b.onResolve({filter:/^https:\/\/deno.land\/.*\/http\/server.ts$/},()=>({path:'serve',namespace:'fixture'}));
     b.onResolve({filter:/^https:\/\/esm.sh\/stripe@/},()=>({path:'stripe',namespace:'fixture'}));
@@ -101,6 +102,7 @@ function managed(s,hub=false){s.db.rows('profile_sms_programs').push({profile_id
   await pass('User-requested OTP and private reply alerts still send in platform-only mode',async()=>{
     const s=state();Object.assign(s.env,{REVIEW_OTP_ENABLED:'true',HUB_REPLY_NOTIFICATIONS_ENABLED:'true'});const rpc=s.db.rpc.bind(s.db);
     s.db.rpc=async(name,args)=>{
+      if(name==='get_profile_review_verify_settings')return{data:null,error:null};
       if(['create_profile_review_challenge','profile_review_otp_allowed','mark_profile_review_code_sent','profile_hub_notification_allowed'].includes(name))return{data:true,error:null};
       if(name==='claim_profile_hub_notification')return{data:{claimed:true,phone:'+12025550123',username:'avmeals',brandName:'A.V. Meal Preps'},error:null};
       return rpc(name,args);
