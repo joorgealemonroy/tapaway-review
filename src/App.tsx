@@ -1,7 +1,6 @@
 import { RepRoute } from "@/components/rep/RepRoute";
 import AdminWorkspace from "@/components/admin/AdminWorkspace";
 import { SiteTheme } from "@/components/SiteTheme";
-import CustomerNotifications from "@/components/dashboard/CustomerNotifications";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -288,7 +287,6 @@ const App = () => {
             <Suspense fallback={<PageLoader />}>
               <RepImpersonationOverlay />
               <SiteAnalytics />
-              <CustomerNotifications />
               <AdminWorkspace>
                 <Routes>{siteRoutes}</Routes>
               </AdminWorkspace>

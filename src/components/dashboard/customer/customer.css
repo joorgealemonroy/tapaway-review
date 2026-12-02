@@ -6,3 +6,11 @@
 .customer-workspace button:focus-visible, .customer-workspace a:focus-visible { outline: 3px solid #23835e; outline-offset: 3px; }
 .customer-workspace [role="tab"][data-state="active"] { background: var(--dark-subtle, #e2f3e8); color: var(--dark-link, #145a3f); box-shadow: none; }
 @media(max-width:767px) { .customer-workspace [role="tabpanel"] { border-radius: 16px; } .customer-workspace [role="dialog"] { max-height: 90dvh; overflow-y: auto; } }
+
+/* Let the AV Meals inbox use the phone’s width instead of nesting padded tab panels. */
+.pickup-workspace:is([data-dashboard-tab="overview"], [data-dashboard-tab="sms"]) [role="tabpanel"] { border: 0; border-radius: 0; padding: 0; background: transparent; }
+.pickup-workspace #profile-header > :is(button, [aria-haspopup="menu"]) { flex-shrink: 0; }
+.pickup-workspace #profile-header > button:first-child { height: 3rem; width: 3rem; }
+.pickup-workspace #profile-url { min-height: 2.75rem; max-width: 100%; overflow-wrap: anywhere; }
+.pickup-workspace nav[aria-label="Dashboard navigation"] [aria-current="page"] svg { background-color: hsl(var(--primary) / .10); border-radius: .65rem; box-sizing: content-box; padding: .10rem .65rem; margin: -.10rem -.65rem; }
+.pickup-workspace summary:focus-visible { outline: 3px solid #23835e; outline-offset: 3px; border-radius: .75rem; }

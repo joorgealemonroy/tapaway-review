@@ -42,6 +42,15 @@ export interface ReviewReplyAlertsConfig {
   consentText: string;
 }
 
+export interface ReviewEmailAlertsConfig {
+  available: boolean;
+  consentVersion: 1;
+}
+
+export type ConversationEmailAlerts =
+  | { status: "off" }
+  | { status: "pending" | "on"; maskedEmail: string; challengeId: string };
+
 export interface ReviewConfig {
   enabled: boolean;
   phoneVerification: true;
@@ -51,6 +60,7 @@ export interface ReviewConfig {
   otpConsentText: string;
   sms: ReviewSmsConfig | null;
   replyAlerts?: ReviewReplyAlertsConfig | null;
+  emailReplyAlerts?: ReviewEmailAlertsConfig | null;
   contact?: { channel?: "sms" | "hub"; available: boolean; brandName: string; consentVersion: number; consentText: string;
     smsAvailable: boolean; senderNumber: string | null; termsUrl: string; privacyUrl: string } | null;
 }

@@ -1,3 +1,4 @@
+import CustomerNotifications from "@/components/dashboard/CustomerNotifications";
 import { CustomerGuide } from "@/components/dashboard/customer/CustomerGuide";
 import "@/components/dashboard/customer/customer.css";
 import { PersonalHubGuide } from "@/components/personal/PersonalHubGuide";
@@ -192,7 +193,17 @@ const PersonalDashboard = () => {
   const [upgrading, setUpgrading] = useState(false);
   const [showWelcomeTutorial, setShowWelcomeTutorial] = useState(false);
   const [showCardClubOffer, setShowCardClubOffer] = useState(false);
-  const [activeTab, setActiveTab] = useState(() => searchParams.get("tab") || "overview");
+  const pickupWorkspace = profile?.id === "45f38528-6c08-4d86-a095-54e1cdef73d9" && hasPickupLocations;
+  const [localTab, setLocalTab] = useState(() => searchParams.get("tab") || "overview");
+  const activeTab = pickupWorkspace ? searchParams.get("tab") || "overview" : localTab;
+  const setActiveTab = (tab: string) => {
+    setLocalTab(tab);
+    if (pickupWorkspace && tab !== activeTab) {
+      const next = new URLSearchParams(searchParams);
+      next.set("tab", tab);
+      setSearchParams(next);
+    }
+  };
   // Set by the /claim success page so the welcome card only shows right after activation.
   const [justClaimed] = useState(() => {
     try {
@@ -1011,7 +1022,7 @@ const PersonalDashboard = () => {
   };
 
   return (
-    <div className="customer-workspace min-h-screen bg-background overflow-x-hidden max-w-full">
+    <div data-dashboard-tab={activeTab} className={cn("customer-workspace min-h-screen bg-background overflow-x-hidden max-w-full", pickupWorkspace && "pickup-workspace")}>
       {showConfetti && <ConfettiEffect onComplete={() => setShowConfetti(false)} />}
       {isAdminView && (
         <AdminViewBanner name={adminViewName} backTo={ownerDashboardView ? "/admin?section=accounts" : "/admin/personal-accounts"} />
@@ -1155,7 +1166,9 @@ const PersonalDashboard = () => {
                 </Button>
               )}
               
-              <Button variant="ghost" size="icon" onClick={handleSignOut} className="h-11 w-11">
+              <CustomerNotifications inline={pickupWorkspace} />
+              {pickupWorkspace && <CustomerGuide compact activeTab={activeTab} onNavigate={setActiveTab} />}
+              <Button variant="ghost" size="icon" aria-label="Sign out" onClick={handleSignOut} className="h-11 w-11">
                 <LogOut className="h-5 w-5" />
               </Button>
             </div>
@@ -1164,9 +1177,9 @@ const PersonalDashboard = () => {
       </header>
 
       {/* Main Layout: Dashboard + Preview Panel */}
-      <div className="max-w-7xl mx-auto flex overflow-x-hidden">
+      <div className={cn("max-w-7xl mx-auto flex overflow-x-hidden", pickupWorkspace && "justify-center")}>
         {/* Dashboard Content */}
-        <main className="flex-1 max-w-2xl px-4 py-6 pb-24 md:pb-8 w-full overflow-x-hidden">
+        <main className={cn("flex-1 min-w-0 w-full px-4 py-6 pb-24 md:pb-8 overflow-x-hidden", pickupWorkspace ? "max-w-5xl sm:px-6" : "max-w-2xl")}>
           {profile.subscription_status === "active" && justClaimed && (
             <ActivationWelcomeCard
               profileId={profile.id}
@@ -1179,7 +1192,8 @@ const PersonalDashboard = () => {
           <div 
             id="profile-header" 
             className={cn(
-              "flex items-center gap-4 mb-6 rounded-lg p-2 -m-2 transition-all",
+              "flex items-center mb-6 transition-all",
+              pickupWorkspace ? "gap-3 border-b border-border pb-4" : "gap-4 rounded-lg p-2 -m-2",
               coachHighlight === "welcome" && "ring-2 ring-primary ring-offset-2"
             )}
           >
@@ -1188,6 +1202,7 @@ const PersonalDashboard = () => {
                 <DropdownMenuTrigger asChild>
                   <button
                     disabled={uploadingPhoto}
+                    aria-label="Edit hub photo"
                     className="relative h-16 w-16 rounded-full overflow-hidden group flex-shrink-0"
                   >
                     <img
@@ -1228,6 +1243,7 @@ const PersonalDashboard = () => {
               <button
                 onClick={() => fileInputRef.current?.click()}
                 disabled={uploadingPhoto}
+                aria-label="Upload hub photo"
                 className="relative h-16 w-16 rounded-full overflow-hidden group flex-shrink-0"
               >
                 <div className="w-full h-full bg-muted flex items-center justify-center">
@@ -1253,7 +1269,8 @@ const PersonalDashboard = () => {
             />
 
             <div className="flex-1 min-w-0">
-              <h1 className="font-bold text-lg text-foreground">{profile.full_name}</h1>
+              {pickupWorkspace && <p className="mb-0.5 text-xs font-medium text-muted-foreground">Owner dashboard</p>}
+              <h1 className={cn("font-bold text-foreground", pickupWorkspace ? "break-words text-xl leading-tight tracking-tight sm:text-2xl" : "text-lg")}>{profile.full_name}</h1>
               <button
                 id="profile-url"
                 onClick={copyProfileUrl}
@@ -1307,8 +1324,8 @@ const PersonalDashboard = () => {
           </div>
 
         {profile.plan_type === "personal_hosted" && !isAdminView && <div className="mb-6"><PersonalHubGuide key={profile.id} profileId={profile.id} username={profile.username} onGoToTab={tab=>{setActiveTab(tab);window.scrollTo({top:0,behavior:"smooth"});}}/></div>}
-        <div className="mb-6"><CustomerGuide activeTab={activeTab} onNavigate={tab => { setActiveTab(tab); window.scrollTo({ top: 0, behavior: "smooth" }); }} /></div>
-        {hasManagedLocations && activeTab === "overview" && <div className="mb-5 rounded-xl border bg-card p-4 space-y-3"><div><h2 className="font-semibold">{hasPickupLocations ? "One hub, two pickup locations" : "One dashboard for every location"}</h2><p className="mt-1 text-sm text-muted-foreground">{hasPickupLocations ? "Update your hub, edit pickup details, and prepare text updates here." : "Update your main hub, manage fridge links, and prepare text alerts here."}</p></div><div className="flex flex-wrap gap-2"><Button onClick={() => setActiveTab("locations")}><MapPin className="mr-2 h-4 w-4" />{hasPickupLocations ? "Edit pickup locations" : "Manage locations"}</Button><Button variant="outline" onClick={() => setActiveTab("sms")}><MessageSquare className="mr-2 h-4 w-4" />{hasPickupLocations ? "Customer messages" : "Text updates"}</Button></div></div>}
+        {!pickupWorkspace && <div className="mb-6"><CustomerGuide activeTab={activeTab} onNavigate={tab => { setActiveTab(tab); window.scrollTo({ top: 0, behavior: "smooth" }); }} /></div>}
+        {!pickupWorkspace && hasManagedLocations && activeTab === "overview" && <div className="mb-5 rounded-xl border bg-card p-4 space-y-3"><div><h2 className="font-semibold">{hasPickupLocations ? "One hub, two pickup locations" : "One dashboard for every location"}</h2><p className="mt-1 text-sm text-muted-foreground">{hasPickupLocations ? "Update your hub, edit pickup details, and prepare text updates here." : "Update your main hub, manage fridge links, and prepare text alerts here."}</p></div><div className="flex flex-wrap gap-2"><Button onClick={() => setActiveTab("locations")}><MapPin className="mr-2 h-4 w-4" />{hasPickupLocations ? "Edit pickup locations" : "Manage locations"}</Button><Button variant="outline" onClick={() => setActiveTab("sms")}><MessageSquare className="mr-2 h-4 w-4" />{hasPickupLocations ? "Customer messages" : "Text updates"}</Button></div></div>}
         {/* Tabs */}
         <Tabs value={activeTab} onValueChange={(tab) => { setActiveTab(tab); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="space-y-6">
           <TabsList className={"hidden md:flex flex-wrap w-full h-auto gap-1 p-2"}>
@@ -1399,6 +1416,7 @@ const PersonalDashboard = () => {
               links={links}
               isTrialing={isTrialing}
               isReadOnlyView={isAdminView}
+              pickupWorkspace={pickupWorkspace}
               onGoToTab={(tab) => { setActiveTab(tab); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
             />
           </TabsContent>
@@ -1547,13 +1565,13 @@ const PersonalDashboard = () => {
       </main>
 
         {/* Desktop Preview Panel */}
-        <aside className="hidden xl:block w-[340px] sticky top-20 h-[calc(100vh-5rem)] py-6 pr-4">
+        {(!pickupWorkspace || activeTab === "links" || activeTab === "design") && <aside className="hidden xl:block w-[340px] sticky top-20 h-[calc(100vh-5rem)] py-6 pr-4">
           <ProfilePreviewPanel
             profile={profile}
             links={links}
             blocks={previewBlocks}
           />
-        </aside>
+        </aside>}
       </div>
 
       {/* Autosave status */}
@@ -1612,6 +1630,7 @@ const PersonalDashboard = () => {
         isAffiliate={isAffiliate}
         hasLocations={hasManagedLocations}
         hasPickupLocations={hasPickupLocations}
+        pickupWorkspace={pickupWorkspace}
         allProfiles={allProfiles.map(p => ({ id: p.id, username: p.username }))}
         activeProfileId={profile.id}
         onSwitchProfile={(profileId) => {

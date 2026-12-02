@@ -23,6 +23,7 @@ const pass = async (name, work) => { await work(); console.log('PASS ' + name); 
       CREATE TABLE personal_profiles(id uuid PRIMARY KEY,username text,user_id uuid NOT NULL,subscription_status text DEFAULT 'active',is_approved boolean DEFAULT true,payment_state text DEFAULT 'paying',trial_ends_at timestamptz,created_at timestamptz DEFAULT now(),stripe_subscription_id text);
       CREATE TABLE personal_email_captures(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),profile_id uuid NOT NULL REFERENCES personal_profiles(id),name text,phone text,email text,message text,created_at timestamptz DEFAULT now(),sms_opt_in boolean DEFAULT false,sms_opt_in_at timestamptz,sms_marketing_opt_in boolean DEFAULT false,sms_marketing_opt_in_at timestamptz,sms_transactional_opt_in boolean DEFAULT false,sms_transactional_opt_in_at timestamptz);
       CREATE TABLE sms_campaigns(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),profile_id uuid NOT NULL REFERENCES personal_profiles(id),message text,recipient_count integer DEFAULT 0,success_count integer DEFAULT 0,failure_count integer DEFAULT 0,created_at timestamptz DEFAULT now());
+      CREATE TABLE email_sends(to_email text NOT NULL, status text, delivery_status text);
       CREATE TABLE restaurant_sms_subscribers(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),phone text,sms_opt_in boolean DEFAULT false,sms_opt_in_at timestamptz);
     `);
     for (const [file, name] of [
@@ -36,6 +37,16 @@ const pass = async (name, work) => { await work(); console.log('PASS ' + name); 
       if (name.startsWith('guard_') || name.startsWith('throttle_')) await pg.exec(`CREATE TRIGGER fixture_${name} BEFORE INSERT ON personal_email_captures FOR EACH ROW EXECUTE FUNCTION ${name}()`);
     }
     for (const file of ['20261112060000_profile_locations_and_sms.sql', '20261123050000_profile_reviews.sql', '20261123060000_verified_profile_reviews.sql', '20261128190000_profile_customer_inbox.sql', '20261128190100_preserve_prior_sms_stop.sql','20261128230000_profile_hub_conversations.sql','20261201000100_profile_review_verify.sql','20261201000200_hub_only_review_consent.sql','20261201000300_hub_reply_alert_preferences.sql']) await pg.exec(read('supabase/migrations/' + file));
+    const replyEmailMigration = read('supabase/migrations/20261202000100_hub_reply_email.sql');
+    assert.equal(replyEmailMigration, read('drizzle/migrations/0061_hub_reply_email.sql'));
+    // Rehearse the production upgrade with the existing AV Meals program already present.
+    const avMeals = '45f38528-6c08-4d86-a095-54e1cdef73d9';
+    await pg.query("INSERT INTO personal_profiles(id,username,user_id) VALUES($1,'avmeals',$2)", [avMeals, uid(1)]);
+    await pg.query('INSERT INTO profile_review_settings(profile_id,enabled) VALUES($1,true)', [avMeals]);
+    await pg.query(`INSERT INTO profile_sms_programs
+      (profile_id,brand_name,frequency_text,terms_url,privacy_url,inbox_channel,inbox_enabled,reply_alert_preferences_enabled)
+      VALUES ($1,'A.V. Meal Preps','Varies','https://example.invalid/terms','https://example.invalid/privacy','hub',true,true)`, [avMeals]);
+    await pg.exec(replyEmailMigration);
     assert.equal(read('supabase/migrations/20261123060000_verified_profile_reviews.sql'), read('drizzle/migrations/0053_verified_profile_reviews.sql'));
     const a = uid(10), b = uid(11), off = uid(12), noSms = uid(13), owner = uid(1);
     for (const id of [a, b, off, noSms]) {
@@ -386,6 +397,7 @@ const pass = async (name, work) => { await work(); console.log('PASS ' + name); 
       pg, profileId:a, otherProfileId:b, state:s, reviewer:replyAlertReviewer,
       legacyReviewer:legacyAlertReviewer, hubThread, webSend, pass,
     });
+    await require('./check-reply-email.cjs')({ pg, makeState, identity, asOwner, owner, profileId: avMeals, otherProfileId: b, pass });
     console.log(`${checks} verified-review checks passed. No real messages or network access.`);
   } finally { await pg.close(); }
 })().catch(error=>{ console.error(error); process.exitCode=1; });

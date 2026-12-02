@@ -21,13 +21,13 @@ type Notice = {
   read_at: string | null;
   created_at: string;
 };
-export default function CustomerNotifications() {
+export default function CustomerNotifications({ inline = false }: { inline?: boolean }) {
   const { pathname, search } = useLocation();
   const { user } = useAuth();
   const active = pathname === "/dashboard" && !search.includes("admin_view");
-  return active && user ? <Inbox userId={user.id} /> : null;
+  return active && user ? <Inbox userId={user.id} inline={inline} /> : null;
 }
-function Inbox({ userId }: { userId: string }) {
+function Inbox({ userId, inline }: { userId: string; inline: boolean }) {
   const [open, setOpen] = useState(false),
     [error, setError] = useState("");
   const inbox = useQuery({
@@ -49,12 +49,13 @@ function Inbox({ userId }: { userId: string }) {
   return (
     <>
       <button
-        className="customer-inbox-trigger"
+        className={inline ? "relative grid h-11 w-11 shrink-0 place-items-center rounded-lg hover:bg-muted" : "customer-inbox-trigger"}
+        title="TapAway updates"
         aria-label={`Updates${unread ? `, ${unread} unread` : ""}`}
         onClick={() => setOpen(true)}
       >
         <Bell size={18} />
-        <span>Updates{unread ? ` (${unread})` : ""}</span>
+        {inline ? unread > 0 && <span aria-hidden="true" className="absolute right-2 top-2 h-2 w-2 rounded-full bg-primary" /> : <span>Updates{unread ? ` (${unread})` : ""}</span>}
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="customer-inbox">

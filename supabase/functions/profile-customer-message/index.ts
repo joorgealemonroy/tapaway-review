@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.7";
 import { admin, userFromRequest } from "../_shared/paymentFirst.ts";
 import { accessCors, accessJson, readAccessBody } from "../_shared/accountAccess.ts";
 import { takeQuota } from "../_shared/storefrontRateLimit.ts";
+import { deliverHubReplyEmail, readHubReplyEmailStatus } from "../_shared/hubEmail.ts";
 import { deliverProfileHubNotification } from "../_shared/hubNotification.ts";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const failure = (error: string, status = 400) => accessJson({ error }, status);
@@ -32,8 +33,12 @@ serve(async req => {
     const value = reservation.data;
     if (!value?.id) return failure("Your message could not be prepared.", 503);
     if (value.channel === "hub") {
-      const notificationStatus = value.created ? await deliverProfileHubNotification(db, value.id) : value.notificationStatus || "unconfirmed";
-      return accessJson({ success: true, channel: "hub", id: value.id, status: "sent", notificationStatus, duplicate: !value.created });
+      const [notificationStatus, emailNotificationStatus] = value.created ? await Promise.all([
+        deliverProfileHubNotification(db, value.id).catch(() => "unconfirmed"),
+        deliverHubReplyEmail(db, body.profileId as string, value.id).catch(() => "unconfirmed"),
+      ]) : [value.notificationStatus || "unconfirmed", await readHubReplyEmailStatus(db, value.id).catch(() => "unconfirmed")];
+      return accessJson({ success: true, channel: "hub", id: value.id, status: "sent",
+        notificationStatus, ...(emailNotificationStatus ? { emailNotificationStatus } : {}), duplicate: !value.created });
     }
     if (!Deno.env.get("LOVABLE_API_KEY") || !Deno.env.get("TWILIO_API_KEY") || !Deno.env.get("TWILIO_AUTH_TOKEN")) {
       if (value.created) await db.from("profile_customer_messages").update({ status: "failed" }).eq("id", value.id).eq("status", "pending");

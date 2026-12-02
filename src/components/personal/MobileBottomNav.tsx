@@ -1,6 +1,5 @@
-import { Link2, Palette, BarChart3, MoreHorizontal, Mail, MessageSquare, Sparkles, Users, CreditCard, Moon, Sun, ArrowLeftRight, LayoutDashboard, MapPin } from "lucide-react";
+import { Link2, Palette, BarChart3, MoreHorizontal, Mail, MessageSquare, Sparkles, Users, CreditCard, ArrowLeftRight, LayoutDashboard, MapPin } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Switch } from "@/components/ui/switch";
 import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
 import { useNavigate } from "react-router-dom";
@@ -20,6 +19,7 @@ interface MobileBottomNavProps {
   isTrialing?: boolean;
   hasLocations?: boolean;
   hasPickupLocations?: boolean;
+  pickupWorkspace?: boolean;
 }
  
  const PRIMARY_TABS = [
@@ -28,6 +28,12 @@ interface MobileBottomNavProps {
    { value: "design", label: "Design", icon: Palette },
  ];
  
+const PICKUP_PRIMARY_TABS = [
+  PRIMARY_TABS[0],
+  { value: "sms", label: "Messages", icon: MessageSquare },
+  { value: "locations", label: "Pickups", icon: MapPin },
+];
+
 const BASE_MORE_TABS = [
   { value: "leads", label: "Customer info", icon: Mail, description: "Collect info from page visitors" },
   { value: "sms", label: "SMS", icon: MessageSquare, description: "Text your subscribers" },
@@ -37,14 +43,19 @@ const BASE_MORE_TABS = [
 ];
 
  
-export const MobileBottomNav = ({ activeTab, onTabChange, isAffiliate, allProfiles = [], activeProfileId, onSwitchProfile, isTrialing = false, hasLocations = false, hasPickupLocations = false }: MobileBottomNavProps) => {
+export const MobileBottomNav = ({ activeTab, onTabChange, isAffiliate, allProfiles = [], activeProfileId, onSwitchProfile, isTrialing = false, hasLocations = false, hasPickupLocations = false, pickupWorkspace = false }: MobileBottomNavProps) => {
   const [moreOpen, setMoreOpen] = useState(false);
   const navigate = useNavigate();
   useEffect(() => { document.documentElement.classList.remove("dark"); }, []);
 
+  const primaryTabs = pickupWorkspace ? PICKUP_PRIMARY_TABS : PRIMARY_TABS;
   const MORE_TABS = [
-    ...(hasLocations ? [{ value: "locations", label: "Locations", icon: MapPin, description: hasPickupLocations ? "Edit pickup addresses and directions" : "Manage fridge locations and QR codes" }] : []),
-    ...BASE_MORE_TABS.filter(t => !(isTrialing && t.value === "cards")),
+    ...(pickupWorkspace ? [
+      { value: "links", label: "Links", icon: Link2, description: "Edit your menu and hub links" },
+      { value: "design", label: "Design", icon: Palette, description: "Update your hub’s appearance" },
+    ] : []),
+    ...(hasLocations && !pickupWorkspace ? [{ value: "locations", label: "Locations", icon: MapPin, description: hasPickupLocations ? "Edit pickup addresses and directions" : "Manage fridge locations and QR codes" }] : []),
+    ...BASE_MORE_TABS.filter(t => !(isTrialing && t.value === "cards") && !(pickupWorkspace && t.value === "sms")),
     ...(isAffiliate ? [{ value: "affiliate", label: "Affiliate", icon: Users, description: "Your affiliate dashboard" }] : []),
   ];
    
@@ -74,21 +85,22 @@ export const MobileBottomNav = ({ activeTab, onTabChange, isAffiliate, allProfil
    return (
      <>
        {/* Bottom Navigation Bar - Only visible on mobile */}
-       <nav className="fixed bottom-0 left-0 right-0 z-50 md:hidden bg-background/95 backdrop-blur-lg border-t border-border safe-area-pb">
+       <nav aria-label="Dashboard navigation" className="fixed bottom-0 left-0 right-0 z-50 md:hidden bg-background/95 backdrop-blur-lg border-t border-border safe-area-pb">
          <div className="flex items-stretch justify-around h-16">
-           {PRIMARY_TABS.map((tab) => {
+           {primaryTabs.map((tab) => {
              const isActive = activeTab === tab.value;
              return (
                 <button
                   key={tab.value}
                   id={`mobile-nav-${tab.value}`}
+                  aria-current={isActive ? "page" : undefined}
                   onClick={() => handleTabClick(tab.value)}
                   className={cn(
                    "flex flex-col items-center justify-center flex-1 gap-1 min-h-[64px] min-w-[64px] transition-colors",
                    isActive ? "text-primary" : "text-muted-foreground"
                  )}
                >
-                 <tab.icon className={cn("h-5 w-5", isActive && "text-primary")} />
+                 <tab.icon aria-hidden="true" className={cn("h-5 w-5", isActive && "text-primary")} />
                  <span className={cn("text-xs font-medium", isActive && "text-primary")}>{tab.label}</span>
                </button>
              );
@@ -130,7 +142,7 @@ export const MobileBottomNav = ({ activeTab, onTabChange, isAffiliate, allProfil
                      "h-10 w-10 rounded-full flex items-center justify-center flex-shrink-0",
                      isActive ? "bg-primary/20" : "bg-muted"
                    )}>
-                     <tab.icon className={cn("h-5 w-5", isActive ? "text-primary" : "text-muted-foreground")} />
+                     <tab.icon aria-hidden="true" className={cn("h-5 w-5", isActive ? "text-primary" : "text-muted-foreground")} />
                    </div>
                    <div className="flex-1 text-left">
                      <p className={cn("font-medium", isActive && "text-primary")}>{tab.label}</p>
