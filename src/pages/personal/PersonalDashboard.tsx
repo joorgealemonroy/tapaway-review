@@ -1208,7 +1208,7 @@ const PersonalDashboard = () => {
                     <img
                       src={profile.profile_photo_url}
                       alt={profile.full_name}
-                      className="w-full h-full object-cover"
+                      className={cn("h-full w-full", pickupWorkspace ? "bg-white object-contain p-1.5" : "object-cover")}
                     />
                     <div className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
                       {uploadingPhoto ? (
