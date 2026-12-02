@@ -3,7 +3,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
+  ArrowUpRight,
+  ChevronDown,
+  ChevronRight,
   ExternalLink,
+  MapPin,
+  MessageSquare,
   Share2,
 } from "lucide-react";
 import { isSubscriptionAllowed } from "@/lib/subscriptionStatus";
@@ -63,9 +68,10 @@ export interface DashboardOverviewProps {
   onGoToTab: (tab: string) => void;
   /** Admin previewing someone else's hub. Suppress nudges/discovery. */
   isReadOnlyView?: boolean;
+  pickupWorkspace?: boolean;
 }
 
-export const DashboardOverview = ({ profile, links, onGoToTab, isReadOnlyView = false }: DashboardOverviewProps) => {
+export const DashboardOverview = ({ profile, links, onGoToTab, isReadOnlyView = false, pickupWorkspace = false }: DashboardOverviewProps) => {
   /** Feature usage for "Try this" discovery cards. Null until loaded. */
   const [featureUsage, setFeatureUsage] = useState<{ customerInfo: boolean; sms: boolean } | null>(null);
 
@@ -157,8 +163,25 @@ export const DashboardOverview = ({ profile, links, onGoToTab, isReadOnlyView = 
 
   return (
     <div className="space-y-4 sm:space-y-6 animate-fade-in">
+      {pickupWorkspace && <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <button type="button" aria-label="Customer messages" onClick={() => goTo("sms")}
+          className="pickup-inbox-shortcut group flex min-w-0 items-center gap-4 rounded-2xl bg-emerald-950 p-5 text-left text-white transition-colors hover:bg-emerald-900 sm:col-span-2 sm:p-6">
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-white/10"><MessageSquare size={24} aria-hidden="true" /></span>
+          <span className="min-w-0 flex-1"><strong className="block text-xl font-semibold leading-tight tracking-tight sm:text-2xl">Customer messages</strong>
+            <span className="mt-1 block text-sm leading-snug text-emerald-100">Questions and review follow-ups</span>
+          </span>
+          <ArrowUpRight className="h-5 w-5 shrink-0" aria-hidden="true" />
+        </button>
+        <button type="button" onClick={() => goTo("locations")} className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left hover:bg-muted">
+          <MapPin className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" /><span className="flex-1 font-medium">Pickup locations</span><ChevronRight size={17} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+        </button>
+        {isPaused ? <Button variant="outline" className="h-auto min-h-12 justify-start" onClick={() => goTo("plan")}>View plan options</Button> :
+          <button type="button" onClick={shareHub} className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left hover:bg-muted">
+            <Share2 className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" /><span className="flex-1 font-medium">Share hub</span><ArrowUpRight size={17} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+          </button>}
+      </div>}
       {/* Live hub command block */}
-      {profile.username && (
+      {!pickupWorkspace && profile.username && (
         <Card className="overflow-hidden border-border bg-card p-4 sm:p-6 card-elevated">
           <div className="flex items-center gap-2 text-xs font-bold uppercase text-emerald-500">
             <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
@@ -207,11 +230,21 @@ export const DashboardOverview = ({ profile, links, onGoToTab, isReadOnlyView = 
         />
       )}
 
-      <CanonicalHubReport key={profile.id} hubId={profile.id} kind="solo" initialDays={7}/>
+      {pickupWorkspace ? <details className="group rounded-2xl border border-border bg-card">
+        <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 font-semibold [&::-webkit-details-marker]:hidden">
+          Hub activity <ChevronDown className="h-5 w-5 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
+        </summary>
+        <div className="min-w-0 border-t border-border p-4 sm:p-5"><CanonicalHubReport key={profile.id} hubId={profile.id} kind="solo" initialDays={7}/></div>
+      </details> : <CanonicalHubReport key={profile.id} hubId={profile.id} kind="solo" initialDays={7}/>}
 
       {/* Engagement: playbook + feature discovery */}
-      {!isReadOnlyView && (
-        <>
+      {!isReadOnlyView && (pickupWorkspace ? <details className="group rounded-2xl border border-border bg-card">
+        <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 font-semibold [&::-webkit-details-marker]:hidden">
+          Hub tips <ChevronDown className="h-5 w-5 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
+        </summary>
+        <div className="space-y-4 border-t border-border p-4"><PlaybookSection kind="personal" onNavigateTab={goTo}/>
+          {featureUsage && <FeatureDiscovery features={discoveryFeatures} onNavigateTab={goTo}/>}</div>
+      </details> : <>
           <PlaybookSection kind="personal" onNavigateTab={goTo} />
           {featureUsage && (
             <FeatureDiscovery features={discoveryFeatures} onNavigateTab={goTo} />

@@ -70,7 +70,7 @@ async function compile(file, feed = false) {
     react: 'module.exports=globalThis.__react;',
     '@tanstack/react-query': 'export const useQuery=()=>globalThis.__config;export const useInfiniteQuery=()=>globalThis.__feed;export const useQueryClient=()=>({setQueryData:(_key,data)=>{globalThis.__config.data=data;}});',
     '@/integrations/supabase/client': 'export const supabase=globalThis.__db;',
-    'lucide-react': 'export const CheckCircle2="svg",ChevronDown="svg",Loader2="svg",Star="svg",ShieldCheck="svg",MessageSquare="svg",Check="svg",ArrowLeft="svg",Send="svg",MoreHorizontal="svg";',
+    'lucide-react': 'export const CheckCircle2="svg",ChevronDown="svg",Loader2="svg",Star="svg",ShieldCheck="svg",MessageSquare="svg",Check="svg",ArrowLeft="svg",Send="svg",MoreHorizontal="svg",Mail="svg",ChevronRight="svg";',
     ...(feed ? { './PhoneVerifiedReviewForm': 'export const PhoneVerifiedReviewForm="review-form";' } : {}),
   };
   const output = await build({ entryPoints: [path.join(root, file)], bundle: true, write: false, format: 'cjs', jsx: 'transform',

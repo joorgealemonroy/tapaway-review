@@ -2,9 +2,10 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, Loader2, MoreHorizontal, Send, ShieldCheck } from "lucide-react";
 import { requestProfileReview, ReviewRequestError } from "@/lib/profileReviewClient";
-import type { ReviewReplyAlertsConfig } from "@/lib/profileReviews";
+import type { ConversationEmailAlerts as EmailPreference, ReviewEmailAlertsConfig, ReviewReplyAlertsConfig } from "@/lib/profileReviews";
+import ConversationEmailAlerts from "./ConversationEmailAlerts";
 
-interface Conversation { success: true; brandName: string; closed: boolean; reviewContact?: boolean; notifications: boolean; smsSuppressed: boolean; consentVersion: number; consentText: string; messages: { id: string; direction: "inbound" | "outbound"; body: string; created_at: string; status: string }[]; }
+interface Conversation { success: true; brandName: string; closed: boolean; reviewContact?: boolean; emailAlerts?: EmailPreference; notifications: boolean; smsSuppressed: boolean; consentVersion: number; consentText: string; messages: { id: string; direction: "inbound" | "outbound"; body: string; created_at: string; status: string }[]; }
 type Action = "send_message" | "message_preferences" | "close_conversation";
 
 export function ConversationHeader({ brandName, onBack, busy, children }: {
@@ -23,14 +24,15 @@ export function ConversationHeader({ brandName, onBack, busy, children }: {
   </header>;
 }
 
-export default function HubConversation({ profileId, token, hubOnly, replyAlerts, brandName, onBack, onChangeNumber, onExpired }: {
-  profileId: string; token: string; hubOnly: boolean; replyAlerts?: ReviewReplyAlertsConfig; brandName?: string;
+export default function HubConversation({ profileId, token, hubOnly, replyAlerts, emailReplyAlerts, brandName, onBack, onChangeNumber, onExpired }: {
+  profileId: string; token: string; hubOnly: boolean; replyAlerts?: ReviewReplyAlertsConfig; emailReplyAlerts?: ReviewEmailAlertsConfig; brandName?: string;
   onBack: (conversation?: Conversation) => void; onChangeNumber: () => void; onExpired: () => void;
 }) {
   const id = useId();
   const [draft, setDraft] = useState("");
   const [pendingAction, setPendingAction] = useState<Action | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [emailBusy, setEmailBusy] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const followLatest = useRef(true);
@@ -38,7 +40,7 @@ export default function HubConversation({ profileId, token, hubOnly, replyAlerts
   const attempt = useRef<{ id: string; body: string } | null>(null);
   const preferenceAttempt = useRef<{ id: string; enabled: boolean; version: number } | null>(null);
   const client = useQueryClient();
-  const busy = pendingAction !== null;
+  const busy = pendingAction !== null || emailBusy;
   const length = Array.from(draft.trim()).length;
   const queryKey = ["hub-conversation", profileId, token];
   const query = useQuery({ queryKey, staleTime: 0, refetchInterval: 10_000, retry: false,
@@ -54,7 +56,7 @@ export default function HubConversation({ profileId, token, hubOnly, replyAlerts
   }, [newestId]);
   useEffect(() => { if (query.error instanceof ReviewRequestError && query.error.code === "SESSION_EXPIRED") onExpired(); }, [query.error, onExpired]);
   const act = async (action: Action, notify = conversation?.notifications === true) => {
-    if (lock.current || !conversation) return;
+    if (lock.current || emailBusy || !conversation) return;
     if (action === "message_preferences" && ((hubOnly && !replyAlerts) || (notify && (conversation.smsSuppressed || conversation.closed)))) return;
     lock.current = true; setPendingAction(action); setError(null);
     const message = draft.trim();
@@ -78,7 +80,7 @@ export default function HubConversation({ profileId, token, hubOnly, replyAlerts
         ...(action === "send_message" ? { message } : {}),
         notificationConsent: action === "message_preferences" ? notify : !hubOnly && notify, notificationVersion: version });
       if (!result.success || !Array.isArray(result.messages)) throw new Error("We couldn’t confirm that change. Please refresh and try again.");
-      client.setQueryData(queryKey, result);
+      client.setQueryData(queryKey, result.emailAlerts || !conversation.emailAlerts ? result : { ...result, emailAlerts: conversation.emailAlerts });
       if (action === "send_message") { setDraft(""); attempt.current = null; followLatest.current = true; }
       if (action === "message_preferences") preferenceAttempt.current = null;
       await query.refetch();
@@ -87,6 +89,13 @@ export default function HubConversation({ profileId, token, hubOnly, replyAlerts
       else setError(problem instanceof Error ? problem.message : "Please try again.");
     } finally { lock.current = false; setPendingAction(null); }
   };
+  async function updateEmailPreference(emailAlerts: EmailPreference) {
+    // A poll started before the preference change can still contain the old address.
+    await client.cancelQueries({ queryKey });
+    client.setQueryData<Conversation>(queryKey, saved => saved ? { ...saved, emailAlerts } : saved);
+    await query.refetch();
+  }
+  const hasEmailPreference = !!conversation?.emailAlerts && conversation.emailAlerts.status !== "off";
   const alertControl = conversation && (replyAlerts || !hubOnly) && <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
     <button type="button" role="checkbox" aria-checked={conversation.notifications} aria-describedby={`${id}-alert-status ${id}-alert-terms`}
       disabled={busy || query.isError || (!conversation.notifications && (conversation.smsSuppressed || conversation.closed))}
@@ -120,9 +129,9 @@ export default function HubConversation({ profileId, token, hubOnly, replyAlerts
         <button type="button" disabled={busy} onClick={onChangeNumber} className="min-h-11 text-sm font-medium underline">Use a different number</button>
       </div>
       {!replyAlerts && alertControl}
-      {conversation && !conversation.closed && (conversation.messages.length > 0 || conversation.reviewContact || conversation.notifications) && <button type="button" disabled={busy}
+      {conversation && !conversation.closed && (conversation.messages.length > 0 || conversation.reviewContact || conversation.notifications || hasEmailPreference) && <button type="button" disabled={busy}
         onClick={() => void act("close_conversation", false)} className="min-h-11 w-full border-t border-gray-200 text-left text-sm font-medium text-gray-700">
-        {hubOnly && !conversation.notifications ? "Close conversation" : "Close conversation and turn off alerts"}
+        {hubOnly && !conversation.notifications && !hasEmailPreference ? "Close conversation" : "Close conversation and turn off alerts"}
       </button>}
     </div>}
 
@@ -161,6 +170,9 @@ export default function HubConversation({ profileId, token, hubOnly, replyAlerts
         </div>
         <p id={`${id}-permission`} className="text-xs leading-relaxed text-gray-600">{hubOnly && !replyAlerts ? "Send a message to get a private reply here. Text alerts aren’t available yet." : "Sending lets this business reply privately here. It does not sign you up for offers."}</p>
       </form>
+      {emailReplyAlerts && conversation.emailAlerts && <ConversationEmailAlerts profileId={profileId} token={token}
+        config={emailReplyAlerts} preference={conversation.emailAlerts} brandName={conversation.brandName || brandName || "the business"}
+        disabled={busy || query.isError} closed={conversation.closed} onBusy={setEmailBusy} onSaved={updateEmailPreference} onExpired={onExpired} />}
       {replyAlerts && alertControl}
     </>}
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}

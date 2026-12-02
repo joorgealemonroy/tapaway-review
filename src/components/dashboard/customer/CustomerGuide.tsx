@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Sparkles, ArrowRight, Send, Loader2 } from 'lucide-react';
+import { CircleHelp, Sparkles, ArrowRight, Send, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
@@ -15,7 +15,7 @@ export const customerSections = [
   { id: 'plan', title: 'Your plan, in one place', text: 'See your current subscription and billing options here. Your existing account pricing is shown in your plan details.', match: /plan|bill|invoice|cancel|subscription|price/ },
   { id: 'cards', title: 'Your cards connect the dots', text: 'Manage card requests and available benefits. Tap an NFC card near the phone’s NFC reader, or scan its QR code to open your hub.', match: /card|nfc|qr|print|replacement|shipping/ },
 ];
-export function CustomerGuide({ activeTab, onNavigate, legacy = false }: { activeTab: string; onNavigate: (tab: string) => void; legacy?: boolean }) {
+export function CustomerGuide({ activeTab, onNavigate, legacy = false, compact = false }: { activeTab: string; onNavigate: (tab: string) => void; legacy?: boolean; compact?: boolean }) {
   const [open, setOpen] = useState(false), [question, setQuestion] = useState(''), [answer, setAnswer] = useState(''), [destination, setDestination] = useState(''), [busy, setBusy] = useState(false);
   const section = customerSections.find(s => s.id === activeTab) || customerSections[0];
   const navigate = (id: string) => { const mapped = legacy ? ({ links: 'settings', design: 'settings', plan: 'billing', cards: 'billing', leads: 'engagement', analytics: 'overview' } as Record<string, string>)[id] || id : id; onNavigate(mapped); setOpen(false); };
@@ -34,10 +34,10 @@ export function CustomerGuide({ activeTab, onNavigate, legacy = false }: { activ
     finally { setBusy(false); }
   }
   return <>
-    <section className="customer-guide rounded-2xl border border-emerald-900/10 bg-white p-4 sm:p-6 flex flex-col sm:flex-row gap-4 sm:items-center">
+    {compact ? <Button variant="ghost" size="icon" aria-label="Ask TapAway" title="Ask TapAway" onClick={() => setOpen(true)}><CircleHelp className="h-5 w-5" /></Button> : <section className="customer-guide rounded-2xl border border-emerald-900/10 bg-white p-4 sm:p-6 flex flex-col sm:flex-row gap-4 sm:items-center">
       <div className="flex-1"><p className="text-xs font-semibold tracking-wide text-emerald-800 mb-1">YOUR TAPAWAY WORKSPACE</p><h2 className="font-semibold text-lg text-slate-900">{section.title}</h2><p className="text-sm text-slate-600 mt-1 leading-relaxed max-w-2xl">{section.text}</p></div>
       <Button variant="outline" className="min-h-11 shrink-0" onClick={() => setOpen(true)}><Sparkles className="w-4 h-4 mr-2" />Ask TapAway</Button>
-    </section>
+    </section>}
     <Dialog open={open} onOpenChange={setOpen}><DialogContent className="max-h-[90dvh] overflow-y-auto bg-white text-slate-900"><DialogHeader><DialogTitle>Your TapAway helper</DialogTitle><DialogDescription>Find a tool or ask how TapAway works. Navigation help is instant; other questions use AI, limited to five per day. I cannot view billing records or change your hub.</DialogDescription></DialogHeader>
       <form className="flex gap-2" onSubmit={e => { e.preventDefault(); void ask(); }}><Input aria-label="Ask TapAway" placeholder="How do I add my logo?" maxLength={1000} value={question} onChange={e => setQuestion(e.target.value)} /><Button type="submit" disabled={busy || !question.trim()} aria-label="Ask question">{busy ? <Loader2 className="w-4 animate-spin" /> : <Send className="w-4" />}</Button></form>
       {answer && <div role="status" className="rounded-xl bg-emerald-50 p-4 text-sm leading-relaxed whitespace-pre-wrap">{answer}{destination && <Button className="mt-3 w-full" onClick={() => navigate(destination)}>Take me there <ArrowRight className="ml-2 w-4" /></Button>}</div>}

@@ -19,12 +19,12 @@ type CampaignType = "restock" | "ordering" | "offers";
 export default function LocationSmsMarketingTab({ readOnlyInbox = false, ...props }: Props & { readOnlyInbox?: boolean }) {
   if (!props.pickupMode) return <LocationSmsCampaigns {...props} />;
   return <Tabs defaultValue="inbox" className="space-y-4">
-    <TabsList className="grid w-full grid-cols-2"><TabsTrigger value="inbox">Customer inbox</TabsTrigger><TabsTrigger value="updates">Updates & offers</TabsTrigger></TabsList>
+    <TabsList aria-label="Messaging tools" className="grid h-auto w-full grid-cols-2 rounded-xl bg-muted p-1 [&>[role=tab]]:rounded-lg"><TabsTrigger value="inbox">Customer inbox</TabsTrigger><TabsTrigger value="updates">Updates & offers</TabsTrigger></TabsList>
     <TabsContent value="inbox"><CustomerInbox key={props.profileId} profileId={props.profileId} readOnly={readOnlyInbox} /></TabsContent>
-    <TabsContent value="updates"><LocationSmsCampaigns {...props} /></TabsContent>
+    <TabsContent value="updates"><LocationSmsCampaigns {...props} readOnly={readOnlyInbox} /></TabsContent>
   </Tabs>;
 }
-function LocationSmsCampaigns({ profileId, username, businessName, pickupMode = false }: Props) {
+function LocationSmsCampaigns({ profileId, username, businessName, pickupMode = false, readOnly = false }: Props & { readOnly?: boolean }) {
   const [dashboard, setDashboard] = useState<ProfileSmsDashboard | null>(null);
   const [locations, setLocations] = useState<ProfileLocation[]>([]);
   const [campaignType, setCampaignType] = useState<CampaignType>(pickupMode ? "offers" : "restock");
@@ -80,7 +80,7 @@ function LocationSmsCampaigns({ profileId, username, businessName, pickupMode = 
   const senderReady = !error && dashboard?.program.sender_ready === true;
   const offersSupported = typeof dashboard?.audience.offers === "number";
   const targetReady = campaignType === "offers" ? offersSupported : campaignType === "ordering" || !!selected && !selected.is_placeholder && selected.is_active;
-  const canSend = senderReady && targetReady && audienceCount > 0 && message.trim().length > 0 && message.length <= MAX_LEN && !sending && !loading && !error;
+  const canSend = !readOnly && senderReady && targetReady && audienceCount > 0 && message.trim().length > 0 && message.length <= MAX_LEN && !sending && !loading && !error;
   const previewText = `${platformProgram ? "TapAway • " : ""}${brand}: ${message.trim()}\nReply STOP to opt out.`;
 
   const useTemplate = () => {
@@ -135,6 +135,7 @@ function LocationSmsCampaigns({ profileId, username, businessName, pickupMode = 
       <div className="mt-4 flex items-center gap-2 text-sm"><Users className="h-4 w-4 text-muted-foreground" /><span>{loading ? "Loading subscribers…" : error || !dashboard ? "Subscriber count unavailable" : `${dashboard.audience.total} subscribed customers`}</span></div>
       {dashboard?.program.frequency_text && <p className="mt-2 text-xs text-muted-foreground">Your signup promise: {dashboard.program.frequency_text}</p>}
     </Card>
+    <fieldset disabled={readOnly} className="min-w-0">
     <Card className="p-4 sm:p-5 space-y-4">
       <div><h2 className="font-semibold text-lg">Prepare a text</h2><p className="text-sm text-muted-foreground">Choose the audience, personalize the message, then preview it.</p></div>
       <div className="space-y-2"><Label htmlFor="location-sms-type">Message purpose</Label><Select value={campaignType} onValueChange={value => { setCampaignType(value as CampaignType); setRestockConfirmed(false); }} disabled={sending}><SelectTrigger id="location-sms-type" className="h-11"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="restock">{pickupMode ? "Pickup restock alert" : "Fridge restock alert"}</SelectItem><SelectItem value="ordering">Weekly ordering reminder</SelectItem><SelectItem value="offers" disabled={!offersSupported}>Offers & announcements</SelectItem></SelectContent></Select></div>
@@ -146,6 +147,7 @@ function LocationSmsCampaigns({ profileId, username, businessName, pickupMode = 
       <div className="flex flex-wrap gap-2"><Button onClick={() => { setRestockConfirmed(false); setPreviewOpen(true); }} disabled={!message.trim() || sending}><MessageSquare className="mr-2 h-4 w-4" />Preview text</Button><Button variant="outline" onClick={saveDraft} disabled={!message.trim() || sending}><Save className="mr-2 h-4 w-4" />Save draft</Button></div>
       <p className="text-xs text-muted-foreground">Messages are sent only after you review and confirm them. Drafts are saved on this device.</p>
     </Card>
+    </fieldset>
     <Card className="p-4 sm:p-5 space-y-4"><h2 className="font-semibold">Recent campaigns</h2>{loading ? <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /> : error || !dashboard ? <p className="text-sm text-muted-foreground">Campaign history is unavailable.</p> : dashboard.campaigns.length ? <div className="divide-y">{dashboard.campaigns.map(campaign => <div key={campaign.id} className="py-3 first:pt-0 space-y-2"><div className="flex flex-wrap justify-between gap-1 text-xs text-muted-foreground"><span>{campaign.campaign_type === "offers" ? "Offers & announcements" : campaign.campaign_type === "ordering" ? "Ordering reminder" : dashboard.locations.find(location => location.id === campaign.location_id)?.name || "Restock alert"}</span><span>{new Date(campaign.created_at).toLocaleString()}</span></div><p className="text-sm whitespace-pre-wrap break-words">{campaign.message}</p><p className="text-xs text-muted-foreground">{campaign.success_count} submitted · {campaign.failure_count} failed</p></div>)}</div> : <p className="text-sm text-muted-foreground">Your first campaign will appear here after you send it.</p>}<p className="text-xs text-muted-foreground">Submission counts do not confirm message delivery or meal purchases.</p></Card>
     <Dialog open={previewOpen} onOpenChange={open => { if (!sending) setPreviewOpen(open); }}><DialogContent className="w-[calc(100%_-_2rem)] sm:max-w-md"><DialogHeader><DialogTitle>Review your text</DialogTitle><DialogDescription>{campaignType === "restock" ? selected?.name || "Choose a location" : campaignType === "offers" ? "Customers who chose offers and announcements" : "Customers who chose ordering reminders"} · {audienceCount === null ? "Audience unavailable" : `${audienceCount} subscribed`}</DialogDescription></DialogHeader><div className="rounded-2xl bg-muted p-4 text-sm whitespace-pre-wrap break-words">{previewText}</div>
       {campaignType === "restock" && <label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={restockConfirmed} onChange={event => setRestockConfirmed(event.target.checked)} disabled={sending} className="mt-1 h-4 w-4 shrink-0" /><span>{pickupMode ? "I confirm meals are available at this pickup location and the message is accurate." : "I confirm this fridge has been restocked and the message is accurate."}</span></label>}

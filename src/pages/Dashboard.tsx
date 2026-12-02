@@ -1,3 +1,4 @@
+import CustomerNotifications from "@/components/dashboard/CustomerNotifications";
 import "@/components/dashboard/customer/customer.css";
 import { CustomerGuide } from "@/components/dashboard/customer/CustomerGuide";
 import { useEffect, useState, lazy, Suspense } from "react";
@@ -146,6 +147,7 @@ const Dashboard = () => {
     return (
       <Suspense fallback={<div className="min-h-screen bg-background flex items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>}>
         <BuildingDashboard />
+        <CustomerNotifications />
       </Suspense>
     );
   }
@@ -158,7 +160,7 @@ const Dashboard = () => {
     );
   }
 
-  return <DashboardBusiness key={customerRestaurantId || "default"} />;
+  return <><DashboardBusiness key={customerRestaurantId || "default"} /><CustomerNotifications /></>;
 };
 
 interface Restaurant {

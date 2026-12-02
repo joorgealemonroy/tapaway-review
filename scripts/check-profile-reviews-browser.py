@@ -57,14 +57,15 @@ def fixture():
 
 async def mount(browser, data, width=390, reviews=None, own_review=None, fail_once=False,
                 suffix='', sms_available=True, verification_available=True, hub_chat=False,
-                managed_verify=False, reply_alert_delivery=None):
+                managed_verify=False, reply_alert_delivery=None, email_available=False):
     context = await browser.new_context(viewport={'width': width, 'height': 844})
     state = {'reviews': copy.deepcopy(reviews or []), 'own_review': copy.deepcopy(own_review),
         'writes': [], 'code_requests': [], 'verify_requests': [], 'marketing_subscriptions': [],
         'fail_once': fail_once, 'expire_save_once': False, 'errors': [], 'unexpected_writes': [],
         'valid_tokens': set(), 'session_calls': 0, 'sms_available': sms_available,
         'verification_available': verification_available, 'chat_messages': [], 'notifications': False,
-        'chat_closed': False, 'sms_suppressed': False, 'chat_writes': [], 'preferences': []}
+        'chat_closed': False, 'sms_suppressed': False, 'chat_writes': [], 'preferences': [],
+        'email_alerts': {'status': 'off'}, 'email_actions': []}
     expires_at = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
     config = {'enabled': True, 'phoneVerification': True, 'verificationAvailable': verification_available,
         'otpConsentVersion': 1, 'otpConsentText': 'By choosing Send code, I agree to receive a text with a verification code. Message and data rates may apply.',
@@ -84,6 +85,9 @@ async def mount(browser, data, width=390, reviews=None, own_review=None, fail_on
     if reply_alert_delivery is not None:
         config['replyAlerts'] = {'deliveryAvailable': reply_alert_delivery, 'consentVersion': 4,
             'consentText': REPLY_ALERT_DISCLOSURE}
+
+    if email_available:
+        config['emailReplyAlerts'] = {'available': True, 'consentVersion': 1}
 
     async def handle(route):
         request = route.request
@@ -138,6 +142,23 @@ async def mount(browser, data, width=390, reviews=None, own_review=None, fail_on
                     return await reply({'code': 'SESSION_EXPIRED', 'error': 'Verify your phone again to continue.'}, 401)
                 return await reply({'success': True, 'expiresAt': expires_at,
                     'maskedPhone': '••• ••• 0123', 'review': state['own_review']})
+            if action in ['request_email_alerts', 'confirm_email_alerts', 'disable_email_alerts']:
+                assert email_available and body.get('token') in state['valid_tokens']
+                state['email_actions'].append(action)
+                challenge_id = '44444444-4444-4444-8444-444444444444'
+                if action == 'request_email_alerts':
+                    assert body['email'] == 'guest@example.invalid' and body['emailConsentVersion'] == 1
+                    assert body['consent'] is True and body['requestId']
+                    state['email_alerts'] = {'status': 'pending', 'maskedEmail': 'g•••@example.invalid', 'challengeId': challenge_id}
+                if action == 'confirm_email_alerts':
+                    assert body['challengeId'] == challenge_id
+                    if body['code'] != '280412':
+                        return await reply({'code': 'EMAIL_CODE_INVALID', 'error': 'Invalid or expired email code.'}, 400)
+                    state['email_alerts'] = {'status': 'on', 'maskedEmail': 'g•••@example.invalid', 'challengeId': challenge_id}
+                if action == 'disable_email_alerts':
+                    assert body['requestId'] == challenge_id
+                    state['email_alerts'] = {'status': 'off'}
+                return await reply({'success': True, 'emailAlerts': state['email_alerts']})
             if action in ['conversation', 'send_message', 'message_preferences', 'close_conversation']:
                 assert hub_chat
                 if body.get('token') not in state['valid_tokens']:
@@ -161,7 +182,7 @@ async def mount(browser, data, width=390, reviews=None, own_review=None, fail_on
                 return await reply({'success': True, 'brandName': 'A.V. Meal Preps', 'closed': state['chat_closed'],
                     'notifications': state['notifications'], 'smsSuppressed': state['sms_suppressed'],
                     'consentVersion': config['contact']['consentVersion'], 'consentText': config['contact']['consentText'],
-                    'messages': state['chat_messages']})
+                    'messages': state['chat_messages'], **({'emailAlerts': state['email_alerts']} if email_available else {})})
             if action == 'save':
                 state['writes'].append(body)
                 if state['expire_save_once']:
@@ -302,9 +323,7 @@ async def assert_private_phone(page, state):
     assert not state['errors'], state['errors']
 
 
-async def check_managed_reply_alerts(browser, data, delivery):
-    context, page, state = await mount(browser, data, width=320, suffix='?messages=1',
-        hub_chat=True, managed_verify=True, reply_alert_delivery=delivery)
+async def restore_conversation(page, state):
     # Resume a verified customer's fixture session, as on a return visit from the hub.
     token = 'a' * 64
     state['valid_tokens'].add(token)
@@ -313,6 +332,13 @@ async def check_managed_reply_alerts(browser, data, delivery):
     await page.reload()
     chat = page.get_by_role('region', name='Private conversation', exact=True)
     await chat.get_by_role('textbox', name='Your message', exact=True).wait_for()
+    return chat
+
+
+async def check_managed_reply_alerts(browser, data, delivery):
+    context, page, state = await mount(browser, data, width=320, suffix='?messages=1',
+        hub_chat=True, managed_verify=True, reply_alert_delivery=delivery)
+    chat = await restore_conversation(page, state)
     alerts = chat.get_by_role('checkbox', name='Text me when they reply', exact=True)
     if delivery is None:
         await chat.get_by_role('button', name='Conversation options').click()
@@ -348,6 +374,47 @@ async def check_managed_reply_alerts(browser, data, delivery):
         assert len(state['preferences']) == 2
     assert not state['writes'] and not state['marketing_subscriptions']
     assert not state['code_requests'] and not state['verify_requests'], 'Reply alerts never trigger a verification text'
+    await assert_private_phone(page, state)
+    await context.close()
+
+
+async def check_customer_email(browser, data, width):
+    context, page, state = await mount(browser, data, width=width, suffix='?messages=1',
+        hub_chat=True, managed_verify=True, reply_alert_delivery=False, email_available=True)
+    opt_in_name = 'Email me when they reply'
+    assert not await page.get_by_role('button', name=opt_in_name, exact=True).count(), 'Email preferences require phone verification'
+    state['notifications'] = True  # A returning customer has already saved the separate SMS choice.
+    state['chat_messages'] = [{'id': '22222222-2222-4444-8444-111111111111', 'direction': 'inbound',
+        'body': 'Is pickup available in Bakersfield?', 'created_at': '2026-12-01T18:00:00Z', 'status': 'sent'}]
+    chat = await restore_conversation(page, state)
+    opt_in = chat.get_by_role('button', name=opt_in_name, exact=True)
+    await expect(opt_in).to_be_visible()
+    if width == 320:
+        await chat.screenshot(path=str(OUTPUT / 'avmeals-email-choice-mobile.png'))
+    await opt_in.click()
+    assert not state['email_actions'], 'Opening the preference should not send a code'
+    await chat.get_by_label('Email address', exact=True).fill('guest@example.invalid')
+    await chat.get_by_role('button', name='Send confirmation code', exact=True).click()
+    code = chat.get_by_label('Email confirmation code', exact=True)
+    await expect(code).to_be_visible()
+    await page.reload()
+    await code.fill('000000')
+    await chat.get_by_role('button', name='Confirm email', exact=True).click()
+    await expect(chat.get_by_text('Invalid or expired email code.', exact=True)).to_be_visible()
+    await code.fill('280412')
+    await chat.get_by_role('button', name='Confirm email', exact=True).click()
+    enabled = chat.get_by_text('Email alerts are on', exact=True)
+    await expect(enabled).to_be_visible()
+    await page.reload()
+    await expect(enabled).to_be_visible()
+    assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    await chat.screenshot(path=str(OUTPUT / f'avmeals-email-confirmed-{width}.png'))
+    await chat.get_by_role('button', name='Turn off email alerts', exact=True).click()
+    await expect(opt_in).to_be_visible()
+    assert state['email_actions'] == ['request_email_alerts', 'confirm_email_alerts', 'confirm_email_alerts', 'disable_email_alerts']
+    assert state['notifications'] and not state['preferences'] and not state['marketing_subscriptions']
+    assert 'guest@example.invalid' not in await page.evaluate('JSON.stringify(localStorage)')
+    assert not state['code_requests'] and not state['verify_requests'] and not state['writes']
     await assert_private_phone(page, state)
     await context.close()
 
@@ -571,6 +638,9 @@ async def run():
         await check_managed_reply_alerts(browser, data, delivery=False)
         await check_managed_reply_alerts(browser, data, delivery=True)
         print('PASS managed verification supports explicit reply-text preferences before activation, survives ordinary messages and reload, respects STOP and handles older servers')
+        for width in [320, 1280]:
+            await check_customer_email(browser, data, width)
+        print('PASS separate email opt-in, confirmation, reload and turn-off while reply SMS remains pending')
         await browser.close()
 
 

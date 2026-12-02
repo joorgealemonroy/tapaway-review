@@ -46,7 +46,7 @@ async def main():
                     row["slug"] = value
                     return await reply({"id": row["id"]})
                 if "/rpc/get_profile_customer_inbox" in req.url:
-                    assert req.post_data_json["p_profile_id"] == HUB["id"]
+                    assert req.post_data_json["p_profile_id"] == profile["id"]
                     messages = [{"id": "fixture-message", "direction": "inbound", "body": thread["last_message"], "created_at": "2026-11-29T12:00:00Z", "status": "sent"}] if req.post_data_json["p_thread_id"] == thread["id"] else []
                     return await reply({"channel": "hub", "senderReady": True, "threads": [thread], "messages": messages, "hasMore": False})
                 if "/rpc/mark_profile_customer_thread_read" in req.url or "/functions/v1/profile-customer-message" in req.url:
@@ -108,6 +108,28 @@ async def main():
                 await page.get_by_role("button", name="Fixture pickup question", exact=False).click()
             await page.get_by_label("Your reply").wait_for()
             assert thread_actions == ["/rest/v1/rpc/mark_profile_customer_thread_read"]
+            # The AV Meals workspace exposes its inbox on the dashboard landing page and in the phone navigation.
+            av_meals_id = "45f38528-6c08-4d86-a095-54e1cdef73d9"
+            profile.update({"id": av_meals_id, "username": "avmeals", "full_name": "A.V. Meal Preps"})
+            blocks[0]["profile_id"] = av_meals_id
+            for read_only in [False, True]:
+                state["admin"] = read_only
+                target = ("/dashboard?admin_view_personal=" + av_meals_id + "&view=owner") if read_only else ("/dashboard?type=lite&profile_id=" + av_meals_id)
+                await page.goto(BASE + target)
+                if width == 320:
+                    for label in ["Overview", "Messages", "Pickups", "More"]:
+                        await page.get_by_role("button", name=label, exact=True).wait_for()
+                await page.get_by_role("button", name="Customer messages", exact=True).click()
+                previous_actions = len(thread_actions)
+                await page.get_by_role("button", name="Fixture pickup question", exact=False).click()
+                await page.get_by_role("log", name="Customer conversation").wait_for()
+                if read_only:
+                    assert await page.get_by_label("Your reply").count() == 0
+                    assert len(thread_actions) == previous_actions
+                else:
+                    await page.get_by_label("Your reply").wait_for()
+                assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            state["admin"] = False
             await page.goto(BASE + "/greensleevessteakhous?location=fixture&utm_source=card#menu")
             await page.wait_for_url(BASE + "/greensleeves?location=fixture&utm_source=card#menu")
             assert not errors, errors

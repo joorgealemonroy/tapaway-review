@@ -48,6 +48,7 @@ interface WrapArgs {
   ctaLabel?: string;
   ctaUrl?: string;
   footerNote?: string;
+  helpText?: string;
 }
 
 export function wrapEmail(a: WrapArgs): string {
@@ -91,7 +92,7 @@ export function wrapEmail(a: WrapArgs): string {
   <p style="margin:0 0 6px 0;font-size:12px;color:#667085;">
     TapAway. Tap. Share. Connect.</p>
   <p style="margin:0;font-size:12px;color:#667085;">
-    Questions? Just reply to this email. A human reads every one.</p>
+    ${escapeHtml(a.helpText ?? "Questions? Just reply to this email. A human reads every one.")}</p>
 </td></tr>
 </table></td></tr></table></body></html>`;
 }
@@ -128,6 +129,36 @@ function billingBox(lines: string[]): string {
 }
 
 export const TEMPLATES: Record<string, EmailTemplate> = {
+  hub_email_confirmation: {
+    key: "hub_email_confirmation",
+    subject: () => "Confirm your TapAway reply alerts",
+    preheader: () => "Enter your code in your private TapAway conversation.",
+    html: (v) => wrapEmail({
+      preheader: "Enter your code in your private TapAway conversation.",
+      headline: "Confirm your email",
+      introHtml: "<p>Enter this code in the conversation where you requested email alerts.</p>",
+      bodyHtml: `<p style="font-size:30px;font-weight:700;letter-spacing:4px;">${v.code}</p><p>This code expires in 10 minutes.</p>`,
+      footerNote: "If you didn’t request email alerts, you can ignore this email.",
+      helpText: "Enter your code only in TapAway.",
+    }),
+    text: (v) => `Enter ${v.code} in the private TapAway conversation where you requested email alerts. The code expires in 10 minutes. If you didn’t request it, you can ignore this email.`,
+  },
+  hub_reply_notice: {
+    key: "hub_reply_notice",
+    subject: (v) => `${v.businessName} replied in TapAway`,
+    preheader: () => "Your private reply is ready to read.",
+    html: (v) => wrapEmail({
+      preheader: "Your private reply is ready to read.",
+      headline: "You have a new reply",
+      introHtml: `<p>${v.businessName} replied to your private conversation.</p>`,
+      bodyHtml: "",
+      ctaLabel: "View reply",
+      ctaUrl: String(v.hubUrl),
+      footerNote: "You can turn off email alerts in this conversation.",
+      helpText: "To reply to the business, open your conversation in TapAway.",
+    }),
+    text: (v) => `${v.businessName} replied to your private conversation. Read and reply at ${v.hubUrl}. You can turn off email alerts in this conversation.`,
+  },
   // a. Just signed up. What happens next.
   welcome: {
     key: "welcome",
@@ -402,6 +433,7 @@ export interface SendEmailOptions {
 export interface SendEmailResult {
   ok: boolean;
   resendId?: string;
+  httpStatus?: number;
   error?: string;
 }
 
@@ -425,6 +457,7 @@ export async function sendEmailAndLog(opts: SendEmailOptions): Promise<SendEmail
   const resendApiKey = Deno.env.get("RESEND_API_KEY");
   const toList = Array.isArray(opts.to) ? opts.to : [opts.to];
   const primaryTo = toList[0] || "";
+  const privateAlert = opts.templateKey === "hub_email_confirmation" || opts.templateKey === "hub_reply_notice";
 
   if (!resendApiKey) {
     const error = "RESEND_API_KEY is not configured";
@@ -453,19 +486,19 @@ export async function sendEmailAndLog(opts: SendEmailOptions): Promise<SendEmail
       }),
     });
     if (!res.ok) {
-      const errText = await res.text();
-      const error = `Resend HTTP ${res.status}: ${errText.slice(0, 300)}`;
+      // A provider error may echo a submitted field. Private alert emails can contain a verification code.
+      const error = privateAlert ? `Resend HTTP ${res.status}` : `Resend HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`;
       console.error("[email] Resend error:", error);
       await logSend(opts, primaryTo, "failed", null, error);
-      return { ok: false, error };
+      return { ok: false, error, httpStatus: res.status };
     }
     const data = await res.json();
     resendId = data?.id;
-    console.log("[email] sent", { to: primaryTo, template: opts.templateKey, resendId });
+    console.log("[email] sent", { ...(privateAlert ? {} : { to: primaryTo }), template: opts.templateKey, resendId });
     await logSend(opts, primaryTo, "sent", resendId || null, null);
     return { ok: true, resendId };
   } catch (e) {
-    const error = e instanceof Error ? e.message : "Unknown error";
+    const error = privateAlert ? "Email submission could not be confirmed" : e instanceof Error ? e.message : "Unknown error";
     console.error("[email] send failed:", error);
     await logSend(opts, primaryTo, "failed", null, error);
     return { ok: false, error };
@@ -545,6 +578,7 @@ export interface TemplatedEmailOptions {
   to: string | string[];
   templateKey: keyof typeof TEMPLATES | string;
   vars?: TemplateVars;
+  idempotencyKey?: string;
   from?: string;
   replyTo?: string;
   profileId?: string | null;
@@ -566,6 +600,7 @@ export async function sendTemplatedEmail(opts: TemplatedEmailOptions): Promise<S
     html: rendered.html,
     text: rendered.text,
     templateKey: rendered.key,
+    idempotencyKey: opts.idempotencyKey,
     profileId: opts.profileId,
   });
 }
