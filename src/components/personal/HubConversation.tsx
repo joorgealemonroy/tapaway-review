@@ -107,7 +107,6 @@ export default function HubConversation({ profileId, token, hubOnly, replyAlerts
     <p id={`${id}-alert-status`} role="status" className="text-xs leading-relaxed text-gray-700">{conversation.smsSuppressed
       ? "This number opted out of texts. You can still read replies here."
       : conversation.closed ? "Send a new message to reopen this conversation."
-      : replyAlerts && !replyAlerts.deliveryAvailable ? (conversation.notifications ? "Preference saved. Texts will start with new replies once alerts are active." : "Text alerts aren’t active yet. You can opt in now for future replies.")
       : "TapAway texts a link to this conversation when the business replies."}</p>
     <p id={`${id}-alert-terms`} className="mt-1 text-xs leading-relaxed text-gray-600">Optional. Frequency varies. Msg &amp; data rates may apply. Reply STOP to opt out, HELP for help.</p>
     <details className="text-xs text-gray-600"><summary className="w-fit cursor-pointer py-2 font-semibold underline">Show more</summary>
@@ -168,7 +167,7 @@ export default function HubConversation({ profileId, token, hubOnly, replyAlerts
             </button>
           </div>
         </div>
-        <p id={`${id}-permission`} className="text-xs leading-relaxed text-gray-600">{hubOnly && !replyAlerts ? "Send a message to get a private reply here. Text alerts aren’t available yet." : "Sending lets this business reply privately here. It does not sign you up for offers."}</p>
+        <p id={`${id}-permission`} className="text-xs leading-relaxed text-gray-600">Sending lets this business reply privately here. It does not sign you up for offers.</p>
       </form>
       {emailReplyAlerts && conversation.emailAlerts && <ConversationEmailAlerts profileId={profileId} token={token}
         config={emailReplyAlerts} preference={conversation.emailAlerts} brandName={conversation.brandName || brandName || "the business"}

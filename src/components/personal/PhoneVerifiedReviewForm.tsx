@@ -59,7 +59,7 @@ export function PhoneVerifiedReviewForm({ profileId, accentColor, isPreview = fa
   const managedVerification = config?.verificationProvider === "twilio_verify";
   const hubOnly = hubChat && contact.consentVersion === 3;
   const alerts = config?.replyAlerts;
-  const replyAlerts = hubOnly && alerts?.consentVersion === 4 && typeof alerts.deliveryAvailable === "boolean"
+  const replyAlerts = hubOnly && alerts?.consentVersion === 4 && alerts.deliveryAvailable === true
     && typeof alerts.consentText === "string" && alerts.consentText.trim() ? alerts : undefined;
   const emailConfig = config?.emailReplyAlerts;
   const emailReplyAlerts = hubChat && emailConfig?.consentVersion === 1 && typeof emailConfig.available === "boolean" ? emailConfig : undefined;

@@ -340,14 +340,16 @@ async def check_managed_reply_alerts(browser, data, delivery):
         hub_chat=True, managed_verify=True, reply_alert_delivery=delivery)
     chat = await restore_conversation(page, state)
     alerts = chat.get_by_role('checkbox', name='Text me when they reply', exact=True)
-    if delivery is None:
+    if not delivery:
+        await expect(alerts).to_have_count(0)
         await chat.get_by_role('button', name='Conversation options').click()
-        assert await alerts.count() == 0, 'An older managed server cannot save SMS preferences'
+        await expect(alerts).to_have_count(0)
+        assert not state['preferences'], 'Unavailable SMS must not prompt or change preferences'
     else:
         await expect(alerts).to_be_visible()
         await expect(alerts).not_to_be_checked()
         ready_copy = 'TapAway texts a link to this conversation when the business replies.'
-        await expect(chat.get_by_text(ready_copy if delivery else 'Text alerts aren’t active yet. You can opt in now for future replies.', exact=True)).to_be_visible()
+        await expect(chat.get_by_text(ready_copy, exact=True)).to_be_visible()
         assert not state['preferences'], 'Opening the messenger grants no permission'
         assert not await chat.get_by_text(REPLY_ALERT_DISCLOSURE, exact=False).is_visible()
         await chat.get_by_text('Show more', exact=True).click()
@@ -355,7 +357,7 @@ async def check_managed_reply_alerts(browser, data, delivery):
         assert not state['preferences'], 'Reading the terms does not opt the customer in'
         await alerts.click()
         await expect(alerts).to_be_checked()
-        await expect(chat.get_by_text(ready_copy if delivery else 'Preference saved. Texts will start with new replies once alerts are active.', exact=True)).to_be_visible()
+        await expect(chat.get_by_text(ready_copy, exact=True)).to_be_visible()
         assert [(item['notificationVersion'], item['notificationConsent']) for item in state['preferences']] == [(4, True)]
         await chat.get_by_role('textbox', name='Your message', exact=True).fill('Can I change my pickup time?')
         await chat.get_by_role('button', name='Send message', exact=True).click()
@@ -389,6 +391,7 @@ async def check_customer_email(browser, data, width):
     chat = await restore_conversation(page, state)
     opt_in = chat.get_by_role('button', name=opt_in_name, exact=True)
     await expect(opt_in).to_be_visible()
+    await expect(chat.get_by_role('checkbox', name='Text me when they reply', exact=True)).to_have_count(0)
     if width == 320:
         await chat.screenshot(path=str(OUTPUT / 'avmeals-email-choice-mobile.png'))
     await opt_in.click()
@@ -637,7 +640,7 @@ async def run():
         await check_managed_reply_alerts(browser, data, delivery=None)
         await check_managed_reply_alerts(browser, data, delivery=False)
         await check_managed_reply_alerts(browser, data, delivery=True)
-        print('PASS managed verification supports explicit reply-text preferences before activation, survives ordinary messages and reload, respects STOP and handles older servers')
+        print('PASS managed reply-text preferences appear only when delivery is active, survive messages and reload, and respect STOP')
         for width in [320, 1280]:
             await check_customer_email(browser, data, width)
         print('PASS separate email opt-in, confirmation, reload and turn-off while reply SMS remains pending')
